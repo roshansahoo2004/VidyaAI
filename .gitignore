@@ -1,4 +1,4 @@
-# Environment files (never commit API keys)
+# Environment files & API keys (never commit API keys)
 .env
 .env.local
 .env.*.local
@@ -19,3 +19,17 @@ frontend/dist/
 npm-debug.log*
 .DS_Store
 Thumbs.db
+
+# NCERT knowledge base archives & extracted PDFs
+backend/src/data/knowledgeBase/
+backend/src/data/extracted/
+*.zip
+backend/src/data/**/*.pdf
+
+# Processed textbook content & generated vector indexes
+backend/src/data/processed/
+backend/src/data/vectorStore/
+
+# Local embedding model caches
+.cache/
+backend/.cache/

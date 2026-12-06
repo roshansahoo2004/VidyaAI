@@ -9,6 +9,7 @@ import { getUIStrings } from '../utils/uiLocalization';
 const navItems = [
   { id: 'dashboard', key: 'dashboard', icon: LayoutDashboard },
   { id: 'tutor', key: 'tutor', icon: MessageCircle },
+  { id: 'explorer', key: 'explorer', icon: BookOpen },
   { id: 'translation', key: 'translation', icon: Languages },
   { id: 'quiz', key: 'quiz', icon: ClipboardList },
   { id: 'history', key: 'history', icon: History },

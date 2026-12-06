@@ -1,9 +1,9 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Send, Trash2, Sparkles, Info, Loader2, MicOff } from 'lucide-react';
+import { Send, Trash2, Sparkles, Info, Loader2, MicOff, RefreshCw, AlertTriangle, BookOpen, X } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { chatWithAI } from '../services/api';
 import { isSpeechRecognitionSupported, isAudioRecordingSupported } from '../utils/speechUtils';
-import { SUPPORTED_LANGUAGES, getTutorLocalization } from '../utils/tutorLocalization';
+import { SUPPORTED_LANGUAGES, getTutorLocalization, formatAiServiceError } from '../utils/tutorLocalization';
 import ChatMessage from '../components/ChatMessage';
 import SpeechInput from '../components/SpeechInput';
 import QuizCard from '../components/QuizCard';
@@ -18,13 +18,15 @@ export default function AITutor() {
     sessionId, setSessionId,
     chatHistory, setChatHistory, addChatMessage, clearChat,
     pendingTutorPrompt, setPendingTutorPrompt,
+    tutorChapterScope, setTutorChapterScope,
     recordHistoryEntry,
     systemStatus
   } = useApp();
 
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [errorState, setErrorState] = useState(null);
+  const clearChapterNextRef = useRef(false);
   const chatEndRef = useRef(null);
   const inputRef = useRef(null);
   const speechSupported = isSpeechRecognitionSupported() || (Boolean(systemStatus?.sarvam?.connected) && isAudioRecordingSupported());
@@ -65,37 +67,84 @@ export default function AITutor() {
     });
   }, [chatHistory.length, setChatHistory, localized.welcomeMessage]);
 
-  const sendMessage = useCallback(async (rawMessage) => {
+  const sendMessage = useCallback(async (rawMessage, { isRetry = false } = {}) => {
     const msg = (rawMessage || '').trim();
     if (!msg || loading) return;
 
-    setInput('');
-    setError('');
-    addChatMessage('user', msg);
+    if (!isRetry) {
+      setInput('');
+      const lastUserMsg = [...chatHistory].reverse().find((m) => m.role === 'user');
+      if (!lastUserMsg || lastUserMsg.content !== msg) {
+        addChatMessage('user', msg);
+      } else if (chatHistory[chatHistory.length - 1]?.role !== 'user') {
+        addChatMessage('user', msg);
+      }
+    }
+    setErrorState(null);
     setLoading(true);
 
     try {
-      const result = await chatWithAI(msg, classLevel, subject, language, sessionId);
+      const scopedMatches =
+        tutorChapterScope &&
+        Number(tutorChapterScope.classLevel) === Number(classLevel) &&
+        tutorChapterScope.subject === subject;
+
+      const chatExtra = scopedMatches
+        ? {
+            chapter: tutorChapterScope.chapter,
+            chapterNumber: tutorChapterScope.chapterNumber || null
+          }
+        : clearChapterNextRef.current
+          ? { clearChapter: true }
+          : {};
+
+      const result = await chatWithAI(msg, classLevel, subject, language, sessionId, chatExtra);
+      clearChapterNextRef.current = false;
 
       if (result.success) {
-        const { response, intent, tasksExecuted, quiz, isDemo, sessionId: sid } = result.data;
+        const {
+          response,
+          intent,
+          tasksExecuted,
+          quiz,
+          isDemo,
+          ragUsed,
+          answerType,
+          sources,
+          retrievalQuery,
+          sessionId: sid
+        } = result.data;
         setSessionId(sid);
-        addChatMessage('assistant', response, { isDemo, intent, tasksExecuted });
+        addChatMessage('assistant', response, {
+          isDemo,
+          intent,
+          tasksExecuted,
+          ragUsed,
+          answerType,
+          sources,
+          retrievalQuery
+        });
 
         if (quiz && quiz.quiz) {
           addChatMessage('quiz', '', { quizData: quiz.quiz, isDemo, topic: msg });
         }
       } else {
-        setError(result.error || 'Failed to get response');
+        setErrorState({ err: { response: { data: result } }, failedQuestion: msg });
       }
     } catch (err) {
-      console.error('Chat error:', err);
-      const errMsg = err.response?.data?.error || err.message || 'Network error. Is the backend server running on port 5000?';
-      setError(errMsg);
+      setErrorState({ err, failedQuestion: msg });
     } finally {
       setLoading(false);
     }
-  }, [loading, classLevel, subject, language, sessionId, addChatMessage, setSessionId]);
+  }, [loading, classLevel, subject, language, sessionId, tutorChapterScope, chatHistory, addChatMessage, setSessionId]);
+
+  const handleRetry = () => {
+    if (errorState?.failedQuestion && !loading) {
+      sendMessage(errorState.failedQuestion, { isRetry: true });
+    }
+  };
+
+  const formattedError = errorState ? formatAiServiceError(errorState.err, language) : null;
 
   // Automatically process pending topic or quick question launched from Dashboard/History
   useEffect(() => {
@@ -136,7 +185,10 @@ export default function AITutor() {
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={classLevel}
-            onChange={(e) => setClassLevel(Number(e.target.value))}
+            onChange={(e) => {
+              setClassLevel(Number(e.target.value));
+              setTutorChapterScope(null);
+            }}
             className="text-xs font-medium bg-white border border-gray-200 rounded-xl px-2.5 py-2 outline-none focus:border-primary-400"
             aria-label="Select class"
           >
@@ -147,7 +199,10 @@ export default function AITutor() {
 
           <select
             value={subject}
-            onChange={(e) => setSubject(e.target.value)}
+            onChange={(e) => {
+              setSubject(e.target.value);
+              setTutorChapterScope(null);
+            }}
             className="text-xs font-medium bg-white border border-gray-200 rounded-xl px-2.5 py-2 outline-none focus:border-primary-400"
             aria-label="Select subject"
           >
@@ -176,6 +231,31 @@ export default function AITutor() {
           </button>
         </div>
       </div>
+
+      {/* Active NCERT Chapter Scope Banner */}
+      {tutorChapterScope &&
+        Number(tutorChapterScope.classLevel) === Number(classLevel) &&
+        tutorChapterScope.subject === subject && (
+        <div className="mb-3 flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl px-3.5 py-2 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <BookOpen size={14} className="text-emerald-700 flex-shrink-0" />
+            <span className="font-semibold truncate">
+              Chapter Focus: {tutorChapterScope.chapter}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setTutorChapterScope(null);
+              clearChapterNextRef.current = true;
+            }}
+            className="inline-flex items-center gap-1 text-emerald-700 hover:text-emerald-900 font-semibold px-2 py-0.5 rounded-lg hover:bg-emerald-100 transition-colors flex-shrink-0"
+          >
+            <X size={13} />
+            <span>Clear Scope</span>
+          </button>
+        </div>
+      )}
 
       {/* Chat Messages */}
       <div className="flex-1 overflow-y-auto space-y-4 mb-4 pr-1">
@@ -224,11 +304,41 @@ export default function AITutor() {
         </div>
       )}
 
-      {/* Error */}
-      {error && (
-        <div className="mb-3 bg-red-50 border border-red-200 rounded-xl px-4 py-2.5 text-sm text-red-600 flex items-start gap-2">
-          <Info size={16} className="flex-shrink-0 mt-0.5" />
-          <span>{error}</span>
+      {/* Error / Service Usage Limit Notice with Preserved Question & Retry */}
+      {formattedError && (
+        <div
+          role="alert"
+          className={`mb-3 rounded-xl px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-3 border ${
+            formattedError.isQuotaError
+              ? 'bg-amber-50 border-amber-200 text-amber-900'
+              : 'bg-red-50 border-red-200 text-red-700'
+          }`}
+        >
+          <div className="flex items-start gap-2.5 flex-1 min-w-0">
+            {formattedError.isQuotaError ? (
+              <AlertTriangle size={18} className="flex-shrink-0 mt-0.5 text-amber-600" />
+            ) : (
+              <Info size={18} className="flex-shrink-0 mt-0.5 text-red-600" />
+            )}
+            <div className="space-y-0.5">
+              <p className="font-medium leading-snug">{formattedError.message}</p>
+              {formattedError.waitHint && (
+                <p className="text-xs opacity-80">{formattedError.waitHint}</p>
+              )}
+            </div>
+          </div>
+
+          {errorState?.failedQuestion && (
+            <button
+              type="button"
+              onClick={handleRetry}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 shadow-sm transition-colors disabled:opacity-50"
+            >
+              <RefreshCw size={13} />
+              <span>{formattedError.retryLabel}</span>
+            </button>
+          )}
         </div>
       )}
 

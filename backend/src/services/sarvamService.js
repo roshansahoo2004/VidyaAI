@@ -52,6 +52,78 @@ class SarvamService {
     return SARVAM_LANGUAGE_CODES[language] || 'en-IN';
   }
 
+  getLanguageFromCode(code) {
+    if (!code) return null;
+    const normalized = String(code).trim().toLowerCase();
+    for (const [langName, langCode] of Object.entries(SARVAM_LANGUAGE_CODES)) {
+      if (langCode.toLowerCase() === normalized) {
+        return langName;
+      }
+    }
+    // Map generic short ISO prefix if ever returned
+    const prefixMap = {
+      en: 'English',
+      hi: 'Hindi',
+      pa: 'Punjabi',
+      or: 'Odia',
+      od: 'Odia',
+      bn: 'Bengali',
+      ta: 'Tamil',
+      te: 'Telugu',
+      mr: 'Marathi'
+    };
+    return prefixMap[normalized.split('-')[0]] || null;
+  }
+
+  /**
+   * Identifies language and script via Sarvam POST /text-lid (free/included text utility endpoint, max 1000 chars).
+   */
+  async identifyLanguage(text) {
+    if (!this.isConfigured) {
+      return { success: false, language: null, reason: 'not_configured' };
+    }
+
+    const input = String(text || '').trim().slice(0, 950);
+    if (!input) {
+      return { success: false, language: null, reason: 'empty' };
+    }
+
+    try {
+      const res = await this.fetchWithTimeout(`${this.baseUrl}/text-lid`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'api-subscription-key': this.apiKey
+        },
+        body: JSON.stringify({ input })
+      }, 10000);
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          success: false,
+          language: null,
+          reason: `http_${res.status}`
+        };
+      }
+
+      const detected = this.getLanguageFromCode(data.language_code);
+      return {
+        success: Boolean(detected),
+        language: detected,
+        languageCode: data.language_code || null,
+        scriptCode: data.script_code || null,
+        requestId: data.request_id || null
+      };
+    } catch (error) {
+      return {
+        success: false,
+        language: null,
+        reason: this.sanitizeErrorMessage(error)
+      };
+    }
+  }
+
   sanitizeErrorMessage(error) {
     let msg = typeof error === 'string' ? error : (error?.message || 'Unknown Sarvam AI error');
     if (this.apiKey) {
@@ -130,32 +202,60 @@ class SarvamService {
     }
   }
 
+  maskMathExpressions(text) {
+    const mathTokens = [];
+    const masked = String(text || '').replace(
+      /(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$(?:[^$\n\\]|\\.)+\$)/g,
+      (match) => {
+        const idx = mathTokens.length;
+        mathTokens.push(match);
+        return `<<MATH_${idx}>>`;
+      }
+    );
+    return { masked, mathTokens };
+  }
+
+  restoreMathExpressions(text, mathTokens) {
+    if (!mathTokens || mathTokens.length === 0) return text;
+    return String(text || '').replace(
+      /<<\s*MATH[_\s-]*(\d+)\s*>>|\[\s*\[\s*MATH[_\s-]*(\d+)\s*\]\s*\]/gi,
+      (full, g1, g2) => {
+        const idx = Number(g1 ?? g2);
+        return Number.isInteger(idx) && idx >= 0 && idx < mathTokens.length ? mathTokens[idx] : full;
+      }
+    );
+  }
+
   splitTextForTranslation(text, maxChars = 900) {
     const trimmed = String(text || '').trim();
-    if (trimmed.length <= maxChars) return [trimmed];
+    if (trimmed.length <= maxChars) return [{ text: trimmed, joiner: '' }];
 
     const chunks = [];
     let remaining = trimmed;
     while (remaining.length > maxChars) {
       let splitIdx = remaining.lastIndexOf('\n', maxChars);
+      let joiner = '\n';
       if (splitIdx < maxChars * 0.4) {
         splitIdx = remaining.lastIndexOf('. ', maxChars);
+        joiner = ' ';
       }
       if (splitIdx < maxChars * 0.4) {
         splitIdx = remaining.lastIndexOf(' ', maxChars);
+        joiner = ' ';
       }
       if (splitIdx <= 0) {
         splitIdx = maxChars;
+        joiner = ' ';
       }
-      chunks.push(remaining.slice(0, splitIdx + 1).trim());
+      chunks.push({ text: remaining.slice(0, splitIdx + 1).trim(), joiner });
       remaining = remaining.slice(splitIdx + 1).trim();
     }
-    if (remaining) chunks.push(remaining);
-    return chunks.filter(Boolean);
+    if (remaining) chunks.push({ text: remaining, joiner: '' });
+    return chunks.filter((c) => Boolean(c.text));
   }
 
   /**
-   * Translates text using Sarvam POST /translate (mayura:v1).
+   * Translates text using Sarvam POST /translate (mayura:v1), preserving LaTeX expressions and newlines.
    */
   async translate(text, sourceLanguage = 'auto', targetLanguage = 'Hindi') {
     if (!this.isConfigured) {
@@ -168,12 +268,52 @@ class SarvamService {
 
     const sourceCode = sourceLanguage === 'auto' ? 'auto' : this.getLanguageCode(sourceLanguage);
     const targetCode = this.getLanguageCode(targetLanguage);
-    const chunks = this.splitTextForTranslation(text, 900);
+    const { masked, mathTokens } = this.maskMathExpressions(text);
+
+    // Split on explicit newlines (or paragraph breaks for very long multi-line text) so Sarvam preserves line & paragraph breaks
+    const lineSegments = String(masked || '').split(/(\r?\n+)/);
+    const nonEmptyLineCount = lineSegments.filter((s) => s && !/^\r?\n+$/.test(s) && s.trim()).length;
+    const segments = nonEmptyLineCount <= 15
+      ? lineSegments
+      : String(masked || '').split(/(\r?\n[ \t]*\r?\n+)/);
+    const chunks = [];
+    if (segments.length > 1) {
+      for (let i = 0; i < segments.length; i++) {
+        const seg = segments[i];
+        if (!seg) continue;
+        if (/^\r?\n(?:[ \t]*\r?\n+)*$/.test(seg)) {
+          if (chunks.length > 0) {
+            chunks[chunks.length - 1].joiner += seg;
+          } else {
+            chunks.push({ text: '', joiner: seg, passthrough: true });
+          }
+          continue;
+        }
+        if (!seg.trim()) {
+          chunks.push({ text: seg, joiner: '', passthrough: true });
+          continue;
+        }
+        const subChunks = this.splitTextForTranslation(seg, 900);
+        for (let j = 0; j < subChunks.length; j++) {
+          chunks.push({ text: subChunks[j].text, joiner: subChunks[j].joiner, passthrough: false });
+        }
+      }
+    } else {
+      for (const c of this.splitTextForTranslation(masked, 900)) {
+        chunks.push({ text: c.text, joiner: c.joiner, passthrough: false });
+      }
+    }
+
     const translatedParts = [];
     let lastRequestId = null;
     let detectedSource = sourceCode;
 
-    for (const chunk of chunks) {
+    for (let idx = 0; idx < chunks.length; idx++) {
+      const chunkObj = chunks[idx];
+      if (chunkObj.passthrough) {
+        translatedParts.push({ text: chunkObj.text, joiner: chunkObj.joiner });
+        continue;
+      }
       try {
         const res = await this.fetchWithTimeout(`${this.baseUrl}/translate`, {
           method: 'POST',
@@ -182,24 +322,31 @@ class SarvamService {
             'api-subscription-key': this.apiKey
           },
           body: JSON.stringify({
-            input: chunk,
+            input: chunkObj.text,
             source_language_code: sourceCode,
             target_language_code: targetCode,
             model: this.translateModel
           })
         }, 20000);
 
-        const data = await res.json();
+        const data = await res.json().catch(() => null);
         if (!res.ok) {
           const errMsg = data?.error?.message || data?.message || data?.detail || `Sarvam Translate HTTP ${res.status}`;
-          throw new Error(typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg));
+          const httpErr = new Error(typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg));
+          httpErr.statusCode = res.status;
+          const retryAfterHdr = res.headers?.get?.('retry-after');
+          const retryParsed = retryAfterHdr ? Number.parseInt(retryAfterHdr, 10) : NaN;
+          if (Number.isFinite(retryParsed) && retryParsed > 0) {
+            httpErr.retryAfterSeconds = retryParsed;
+          }
+          throw httpErr;
         }
 
         if (!data || typeof data.translated_text !== 'string') {
           throw new Error('Sarvam Translate returned an unexpected response format');
         }
 
-        translatedParts.push(data.translated_text);
+        translatedParts.push({ text: data.translated_text, joiner: chunkObj.joiner });
         lastRequestId = data.request_id || lastRequestId;
         if (data.source_language_code) {
           detectedSource = data.source_language_code;
@@ -208,9 +355,22 @@ class SarvamService {
         const safeMsg = this.sanitizeErrorMessage(error);
         this.liveVerified = false;
         this.lastError = safeMsg;
-        throw new Error(`Sarvam translation error: ${safeMsg}`);
+        const wrapped = new Error(`Sarvam translation error: ${safeMsg}`);
+        if (error.statusCode) wrapped.statusCode = error.statusCode;
+        if (error.retryAfterSeconds) wrapped.retryAfterSeconds = error.retryAfterSeconds;
+        throw wrapped;
       }
     }
+
+    let combined = '';
+    for (let idx = 0; idx < translatedParts.length; idx++) {
+      combined += translatedParts[idx].text;
+      if (idx < translatedParts.length - 1 || translatedParts[idx].joiner) {
+        combined += translatedParts[idx].joiner ?? ' ';
+      }
+    }
+    const restoredText = this.restoreMathExpressions(combined, mathTokens)
+      .replace(/\\n(?![a-zA-Z])/g, '\n');
 
     this.liveVerified = true;
     this.lastError = null;
@@ -218,7 +378,7 @@ class SarvamService {
 
     return {
       success: true,
-      translatedText: translatedParts.join(' '),
+      translatedText: restoredText,
       sourceLanguageCode: detectedSource,
       targetLanguageCode: targetCode,
       model: this.translateModel,

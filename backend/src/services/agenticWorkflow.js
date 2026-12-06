@@ -1,6 +1,7 @@
 const groqService = require('./groqService');
 const sarvamService = require('./sarvamService');
 const glossaryService = require('./glossaryService');
+const ragService = require('./ragService');
 
 const LANGUAGE_GREETINGS = {
   English: (subject, classLevel) =>
@@ -39,52 +40,171 @@ class AgenticWorkflow {
 
   getSession(sessionId) {
     if (!this.sessions.has(sessionId)) {
-      this.sessions.set(sessionId, { history: [], context: {} });
+      this.sessions.set(sessionId, {
+        history: [],
+        activeTopicHistory: [],
+        activeTopic: null,
+        context: {}
+      });
     }
     return this.sessions.get(sessionId);
   }
 
+  normalizeTopicKey(text) {
+    return String(text || '')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  isDifferentTopic(prevTopic, nextTopic) {
+    const a = this.normalizeTopicKey(prevTopic);
+    const b = this.normalizeTopicKey(nextTopic);
+    if (!a || !b) return true;
+    return a !== b && !a.includes(b) && !b.includes(a);
+  }
+
   /**
-   * Task 1: Intent Detection
-   * Understands what the primary student needs across English and regional prompts.
+   * Distinguishes genuine anaphoric follow-ups (no new topic named) from new explicit topic questions,
+   * so prompts containing "simple", "explain", or "example" alongside a real topic stay standalone `teach` queries.
+   */
+  analyzeMessage(message) {
+    const raw = String(message || '').trim();
+    const lower = raw.toLowerCase();
+    const PRONOUN_OR_EMPTY_RE = /^(?:|it|this|that|the topic|topic|the concept|concept|above|the above|same|same thing|this topic|that topic|this concept|that concept)$/i;
+
+    // 1. Standalone greeting
+    if (/^(hello|hi|hey|good morning|good afternoon|namaste|namaskar|नमस्ते|নমস্কার|வணக்கம்|నమస్కారం|नमस्कार|ਸਤ ਸ੍ਰੀ ਅਕਾਲ)[\s!.,]*$/i.test(lower)) {
+      return { intent: 'greeting', isFollowUp: false, hasExplicitTopic: false, explicitTopic: null };
+    }
+
+    // 2. Assessment / Quiz requests
+    if (/\b(?:quiz|quizzes|mcq|mcqs|assess|assessment)\b|\bpractice\s+(?:quiz|test|questions?)\b|\btest\s+me\b|\bcreate\s+(?:a\s+)?test\b|क्विज़|कুইজ|প্রশ্নোত্তর/i.test(lower)) {
+      const cleanedTopic = raw
+        .replace(/^(?:please\s+)?(?:can\s+you\s+)?(?:give\s+me|give|create|make|generate|start|take)\s+(?:a\s+)?(?:practice\s+)?(?:quiz|test|mcqs?|questions?)\s*(?:on|about|for)?/i, '')
+        .replace(/क्विज़|दो|सवाल|बनाओ|कুইজ|দাও/gi, '')
+        .replace(/[?.!]+$/, '')
+        .trim();
+      const hasTopic = Boolean(cleanedTopic) && !PRONOUN_OR_EMPTY_RE.test(cleanedTopic);
+      return {
+        intent: 'assessment',
+        isFollowUp: !hasTopic,
+        hasExplicitTopic: hasTopic,
+        explicitTopic: hasTopic ? cleanedTopic : null
+      };
+    }
+
+    // 3. Explicit language translation questions
+    if (/\b(?:translate|how to say|how do you say)\b|\b(?:what is|meaning of|say)\s+.+\s+in\s+(?:english|hindi|punjabi|odia|bengali|tamil|telugu|marathi)\b|अनुवाद|অনুবাদ|மொழிபெயர்/i.test(lower)) {
+      return { intent: 'translate', isFollowUp: false, hasExplicitTopic: true, explicitTopic: raw };
+    }
+
+    // 4. Non-English explicit follow-up checks (short/anaphoric phrasing without introducing new topic keywords)
+    const isIndicConfusionFollowUp = /^(?:मुझे\s+)?समझ\s+नहीं\s+आया(?:[\s,।!]+(?:कृपया\s+)?(?:और\s+)?(?:आसान|सरल)(?:\s+शब्दों\s+में)?(?:\s+उदाहरण\s+देकर)?\s*(?:समझाओ|बताओ)?)?[\s।.!?]*$/i.test(raw)
+      || /^(?:और\s+)?(?:आसान|सरल)\s+(?:शब्दों\s+में\s+)?(?:करके\s+)?(?:समझाओ|बताओ)[\s।.!?]*$/i.test(raw)
+      || /^मैं\s+समझ\s+नहीं\s+पाया[\s।.!?]*$/i.test(raw)
+      || /^(?:আমি\s+)?বুঝতে\s+পারছি\s+না(?:[\s,।!]+(?:দয়া\s+করে\s+)?(?:আরও\s+)?সহজ\s+করে\s+(?:বোঝাও|বলো))?[\s।.!?]*$/i.test(raw)
+      || /^(?:এটা\s+)?আরও\s+সহজ\s+করে\s+(?:বোঝাও|বলো)[\s।.!?]*$/i.test(raw)
+      || /^(?:मੈਨੂੰ\s+)?ਸਮਝ\s+ਨਹੀਂ\s+ਆਇਆ[\s।.!?]*$/i.test(raw)
+      || /^(?:ମୁଁ\s+)?ବୁଝିପାରୁନି[\s।.!?]*$/i.test(raw)
+      || /^(?:எனக்குப்\s+)?புரியவில்லை[\s।.!?]*$/i.test(raw)
+      || /^(?:నాకు\s+)?అర్థం\s+కాలేదు[\s।.!?]*$/i.test(raw)
+      || /^(?:मला\s+)?समजले\s+नाही[\s।.!?]*$/i.test(raw);
+    if (isIndicConfusionFollowUp) {
+      return { intent: 'simplify', isFollowUp: true, hasExplicitTopic: false, explicitTopic: null };
+    }
+
+    const isIndicExampleFollowUp = /^(?:कृपया\s+)?(?:मुझे\s+)?(?:एक\s+(?:और\s+)?|कोई\s+(?:और\s+)?|और\s+(?:आसान\s+)?|नया\s+)?(?:उदाहरण|मिसाल)\s*(?:दो|दीजिए|बताओ|देकर\s+समझाओ)?[\s।.!?]*$/i.test(raw)
+      || /^(?:দয়া\s+করে\s+)?(?:আমাকে\s+)?(?:একটা|একটি|আরেকটা|আরও\s+একটা|নতুন)\s+উদাহরণ\s*(?:দাও|দিন|বলো)?[\s।.!?]*$/i.test(raw)
+      || /^(?:ਇੱਕ\s+(?:ਹੋਰ\s+)?ਉਦਾਹਰਨ\s*ਦਿਓ|ଗୋଟିଏ\s+ଉଦାହରଣ\s+ଦିଅ|ஒரு\s+உதாரணம்\s+கொடுங்கள்|ఒక\s+ఉదాహరణ\s+ఇవ్వండి|एक\s+(?:आणखी\s+)?उदाहरण\s+द्या)[\s।.!?]*$/i.test(raw);
+    if (isIndicExampleFollowUp) {
+      return { intent: 'example', isFollowUp: true, hasExplicitTopic: false, explicitTopic: null };
+    }
+
+    const isIndicStoryFollowUp = /^(?:(?:एक|একটা|একটি|ਇੱਕ|ଗୋଟିଏ|ஒரு|ఒక|एक)\s+)?(?:छोटी\s+)?(?:कहानी|গল্প|ਕਹਾਣੀ|ଗପ|கதை|కథ|गोष्ट)(?:\s+(?:सुनाओ|বলো|সুਣਾਓ|କୁହ|சொல்லுங்கள்|చెప్పండి|सांगा))?[\s।.!?]*$/i.test(raw);
+    if (isIndicStoryFollowUp) {
+      return { intent: 'story', isFollowUp: true, hasExplicitTopic: false, explicitTopic: null };
+    }
+
+    // 5. English intent & explicit-topic structure analysis
+    const hasConfusion = /\b(?:don'?t|do\s+not|didn'?t|did\s+not|can'?t|cannot)\s+understand\b|\b(?:confused|not clear|hard to understand|too hard|too difficult)\b/i.test(lower);
+    const hasSimplifyStyle = /\b(?:simpler|more simply|even more simply|simply|in simple words|in simple terms|easy words|explain again|simplify)\b/i.test(lower);
+    const hasExampleCue = /\b(?:another example|one more example|everyday example|real[- ]?life example|daily[- ]?life example|an example|examples?)\b/i.test(lower);
+    const hasStoryCue = /\b(?:a story|short story|another story|tell me a story)\b/i.test(lower);
+
+    // Strip polite wrapper + request phrasing + style modifiers to see whether a concrete noun topic remains
+    let remainder = raw
+      .replace(/[.!?]+$/, '')
+      .replace(/^(?:please\s+|can you\s+|could you\s+|would you\s+|kindly\s+)+/i, '')
+      .replace(/^(?:i\s+(?:don'?t|do\s+not|didn'?t|did\s+not|can'?t|cannot)\s+understand|i\s+am\s+confused(?:\s+about)?)\s*[,:-]?\s*/i, '')
+      .replace(/^(?:please\s+|can you\s+|could you\s+)+/i, '')
+      .replace(/^(?:please\s+)?(?:explain|teach me about|teach me|teach|tell me about|tell me|what is|what are|what does|define|simplify|describe)\s+/i, '')
+      .replace(/^(?:(?:give me|give|show me|show|share|tell me)\s+)?(?:an?\s+|another\s+|one more\s+|some\s+)?(?:(?:very\s+|real[- ]?life\s+|daily[- ]?life\s+|everyday\s+|simple\s+|short\s+|easy\s+|new\s+|fresh\s+)*(?:examples?|explanations?|story|stories))\s*(?:of|about|for|on)?\s*/i, '')
+      .replace(/\b(?:with|using)\s+(?:a\s+|an\s+|some\s+)?(?:simple\s+|easy\s+|clear\s+|good\s+|new\s+|everyday\s+|real[- ]?life\s+|daily[- ]?life\s+)*examples?\b.*$/i, '')
+      .replace(/\b(?:in|with)\s+(?:very\s+)?(?:simple|simpler|easy|easier|plain)\s+(?:words|terms|language|way)\b/gi, '')
+      .replace(/\b(?:even\s+)?(?:more\s+)?(?:simply|simpler|clearly)\b/gi, '')
+      .replace(/\b(?:for me|to me|please|again)\b/gi, '')
+      .replace(/^[,:;\s-]+|[,:;\s-]+$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const isPronounOrEmpty = PRONOUN_OR_EMPTY_RE.test(remainder);
+
+    // If no concrete noun topic remains, resolve genuine follow-up intent
+    if (isPronounOrEmpty) {
+      if (hasConfusion || hasSimplifyStyle) {
+        return { intent: 'simplify', isFollowUp: true, hasExplicitTopic: false, explicitTopic: null };
+      }
+      if (hasExampleCue) {
+        return { intent: 'example', isFollowUp: true, hasExplicitTopic: false, explicitTopic: null };
+      }
+      if (hasStoryCue) {
+        return { intent: 'story', isFollowUp: true, hasExplicitTopic: false, explicitTopic: null };
+      }
+    }
+
+    // Explicit topic present in remainder! Never let "simple" or "example" hijack a new topic.
+    if (remainder && !isPronounOrEmpty) {
+      const explicitIntent = hasConfusion ? 'simplify' : 'teach';
+      return {
+        intent: explicitIntent,
+        isFollowUp: false,
+        hasExplicitTopic: true,
+        explicitTopic: remainder
+      };
+    }
+
+    return {
+      intent: 'teach',
+      isFollowUp: false,
+      hasExplicitTopic: true,
+      explicitTopic: raw
+    };
+  }
+
+  /**
+   * Task 1: Intent Detection (backward-compatible helper)
    */
   detectIntent(message) {
-    const lower = message.toLowerCase().trim();
-
-    if (/quiz|test|question|assess|practice|mcq|क्विज़|परीक्षा|सवाल|প্রশ্ন|কুইজ/i.test(lower)) {
-      return 'assessment';
-    }
-    if (/story|kahani|कहानी|গল্প|ಕಥೆ|கதை|కథ|गोष्ट|ਕਹਾਣੀ/i.test(lower)) {
-      return 'story';
-    }
-    if (/don'?t understand|didn'?t understand|not understand|confused|difficult|hard|again|simpler|simple|explain again|not clear|samajh nahi|nahi samjha|samjhao|आसान|समझ नहीं|फिर से समझा|বুঝতে পারছি না|সহজ করে|புரியவில்லை|அர்த்தம் ஆகவில்லை|అర్థం కాలేదు|समजले नाही|ਸਮਝ ਨਹੀਂ/i.test(lower)) {
-      return 'simplify';
-    }
-    if (/example|show me|real life|daily life|everyday|उदाहरण|मिसाल|উদাহরণ|உதாரணம்|ఉదాహరణ|उदाहरणे|ਉਦਾਹਰਨ|ଉଦାହରଣ/i.test(lower)) {
-      return 'example';
-    }
-    if (/translate|say in|how to say|meaning in|in hindi|in tamil|in bengali|in telugu|in odia|in marathi|in punjabi|अनुवाद|मतलब|অনুবাদ|மொழிபெயர்/i.test(lower)) {
-      return 'translate';
-    }
-    if (/^(hello|hi|hey|good morning|good afternoon|namaste|namaskar|नमस्ते|নমস্কার|வணக்கம்|నమస్కారం|नमस्कार|ਸਤ ਸ੍ਰੀ ਅਕਾਲ)[\s!.,]*$/i.test(lower)) {
-      return 'greeting';
-    }
-    return 'teach';
+    return this.analyzeMessage(message).intent;
   }
 
   hasExplicitRuleMatch(message, detectedIntent) {
     if (detectedIntent !== 'teach') return true;
+    const analysis = this.analyzeMessage(message);
+    if (analysis.hasExplicitTopic) return true;
     const lower = String(message || '').toLowerCase().trim();
     return /\b(what is|what are|define|meaning|explain|tell me about|how does|why does|who is|when did)\b|क्या है|क्या होते|समझाओ/i.test(lower);
   }
 
-  async classifyIntentWithLLM(message, session) {
+  async classifyIntentWithLLM(message, historyForScope = []) {
     const allowedIntents = ['greeting', 'teach', 'simplify', 'example', 'story', 'translate', 'assessment'];
     if (!groqService.isAvailable) return null;
 
     try {
-      const prior = Array.isArray(session?.history) && session.history.length > 0
-        ? session.history[session.history.length - 1].content.slice(0, 120)
+      const prior = Array.isArray(historyForScope) && historyForScope.length > 0
+        ? historyForScope[historyForScope.length - 1].content.slice(0, 120)
         : '';
 
       const messages = [
@@ -123,21 +243,23 @@ class AgenticWorkflow {
   }
 
   getLastAssistantMessage(session) {
-    for (let i = session.history.length - 1; i >= 0; i--) {
-      if (session.history[i].role === 'assistant') {
-        return session.history[i].content;
+    const scoped = Array.isArray(session?.activeTopicHistory) ? session.activeTopicHistory : [];
+    for (let i = scoped.length - 1; i >= 0; i--) {
+      if (scoped[i].role === 'assistant') {
+        return scoped[i].content;
       }
     }
     return '';
   }
 
   getLastUserTopic(session, fallbackSubject) {
-    for (let i = session.history.length - 1; i >= 0; i--) {
-      if (session.history[i].role === 'user') {
-        const msg = session.history[i].content;
-        if (!/don'?t understand|simpler|example|quiz|आसान|उदाहरण|क्विज़/i.test(msg)) {
-          return msg;
-        }
+    if (session?.activeTopic) {
+      return session.activeTopic;
+    }
+    const scoped = Array.isArray(session?.activeTopicHistory) ? session.activeTopicHistory : [];
+    for (let i = scoped.length - 1; i >= 0; i--) {
+      if (scoped[i].role === 'user') {
+        return scoped[i].content;
       }
     }
     return fallbackSubject;
@@ -146,39 +268,61 @@ class AgenticWorkflow {
   /**
    * Selects which agentic workflow tasks run for the detected intent.
    */
-  planWorkflowTasks(intent) {
+  planWorkflowTasks(intent, ragActive = false) {
+    let tasks;
     switch (intent) {
       case 'greeting':
-        return ['intent_detection', 'greeting_task', 'translation_task'];
+        tasks = ['intent_detection', 'greeting_task', 'translation_task'];
+        break;
       case 'simplify':
-        return ['intent_detection', 'simplification_task', 'example_task', 'translation_task'];
+        tasks = ['intent_detection', 'simplification_task', 'example_task', 'translation_task'];
+        break;
       case 'example':
-        return ['intent_detection', 'example_task', 'translation_task'];
+        tasks = ['intent_detection', 'example_task', 'translation_task'];
+        break;
       case 'story':
-        return ['intent_detection', 'storytelling_task', 'teaching_task', 'translation_task'];
+        tasks = ['intent_detection', 'storytelling_task', 'teaching_task', 'translation_task'];
+        break;
       case 'translate':
-        return ['intent_detection', 'translation_task', 'example_task'];
+        tasks = ['intent_detection', 'translation_task', 'example_task'];
+        break;
       case 'assessment':
-        return ['intent_detection', 'assessment_task', 'translation_task'];
+        tasks = ['intent_detection', 'assessment_task', 'translation_task'];
+        break;
       case 'teach':
       default:
-        return ['intent_detection', 'teaching_task', 'example_task', 'translation_task'];
+        tasks = ['intent_detection', 'teaching_task', 'example_task', 'translation_task'];
+        break;
     }
+
+    if (ragActive && intent !== 'greeting' && intent !== 'assessment') {
+      return [tasks[0], 'rag_retrieval', ...tasks.slice(1)];
+    }
+    return tasks;
   }
 
   /**
    * Builds tailored prompt for Teaching, Simplification, Story, Example, and Translation tasks.
    */
-  buildTaskPrompt(intent, message, classLevel, subject, language, session, glossaryBlock = '') {
+  buildTaskPrompt(intent, message, classLevel, subject, language, session, glossaryBlock = '', ragContextBlock = '', contextMeta = {}) {
     const classDepth = classLevel <= 2
       ? 'Class 1-2 beginner level (very simple words, short sentences, playful analogy)'
       : classLevel === 3
         ? 'Class 3 intermediate level (clear steps, relatable everyday examples)'
         : 'Class 4-5 upper-primary level (clear reasoning, practical examples, gentle challenge)';
 
-    const baseContext = `Student Level: ${classDepth} | Subject: ${subject} | Target Language: ${language}`;
+    const currentTopic = contextMeta.activeTopic || this.getLastUserTopic(session, subject);
+    const languageSwitchNote = contextMeta.languageSwitched && currentTopic
+      ? `\nLanguage Update: The student switched response language to ${language}. Continue teaching the active topic "${currentTopic}" for Class ${classLevel} ${subject}, and write your ENTIRE answer strictly in ${language}.`
+      : '';
+    const accuracyInstruction = 'Keep explanations and everyday examples factually and scientifically accurate for primary students—never use misleading analogies that distort how science or math works.';
+
+    const baseContext = `Student Level: ${classDepth} | Subject: ${subject} | Target Language: ${language}${languageSwitchNote}`;
     const glossarySuffix = glossaryBlock
       ? `\n${glossaryBlock}\nUse the preferred vocabulary above where natural.`
+      : '';
+    const ragSuffix = ragContextBlock
+      ? `\n\nRetrieved NCERT Textbook Excerpts (Ground your explanation in these excerpts and cite only exact book/chapter/page info shown here):\n${ragContextBlock}`
       : '';
 
     let prompt;
@@ -191,42 +335,43 @@ ${baseContext}`;
         break;
 
       case 'teach':
-        prompt = `Task: Teaching + Everyday Example + Translation to ${language}.
+        prompt = `Task: Teaching + Everyday Example + Explanation in ${language}.
 The student asks: "${message}".
-Explain this concept step by step for a Class ${classLevel} student in ${language}.
-Include one clear everyday-life example from an Indian child's world (home, kitchen, fruits, market, playground, nature).
+Current Topic Focus: "${currentTopic}".
+Explain this exact concept step by step for a Class ${classLevel} student in ${language}. Focus strictly on "${message}" without drifting to unrelated earlier topics.
+Include one clear, factually accurate everyday-life example from an Indian child's world. ${accuracyInstruction}
 Avoid complex jargon.
 ${baseContext}`;
         break;
 
       case 'simplify': {
         const previousExplanation = this.getLastAssistantMessage(session);
-        const topicContext = this.getLastUserTopic(session, subject);
-        prompt = `Task: Adaptive Simplification + Fresh Everyday Analogy in ${language}.
-The student is confused and said: "${message}" (about: "${topicContext}").
-${previousExplanation ? `Previous explanation that felt hard: "${previousExplanation.substring(0, 500)}"` : ''}
-Re-explain the concept MUCH more simply for a Class ${classLevel} child:
-- Use very short, friendly sentences.
-- Use a completely different, concrete everyday example (fruits, marbles, toys, family sharing).
+        const hasTopicContext = Boolean(currentTopic) && currentTopic.toLowerCase() !== String(subject).toLowerCase();
+        prompt = `Task: Adaptive Simplification + Clear Accurate Example in ${language}.
+The student said: "${message}"${hasTopicContext ? ` (continuing topic: "${currentTopic}")` : ''}.
+${previousExplanation ? `Previous explanation to simplify: "${previousExplanation.substring(0, 500)}"` : ''}
+Re-explain this concept MUCH more simply for a Class ${classLevel} child in ${language}:
+- Use very short, clear sentences.
+- Give a fresh, concrete, scientifically/mathematically accurate everyday example appropriate to ${subject}. ${accuracyInstruction}
 - Reassure the child kindly.
 ${baseContext}`;
         break;
       }
 
       case 'story': {
-        const topicContext = this.getLastUserTopic(session, subject);
+        const hasTopicContext = Boolean(currentTopic) && currentTopic.toLowerCase() !== String(subject).toLowerCase();
         prompt = `Task: Storytelling Pedagogy in ${language}.
-The student asked for a story: "${message}" (current topic context: "${topicContext}").
-Tell a short, memorable 4-5 sentence story about a curious child (like Aarav, Meera, or a friendly animal) that teaches the concept naturally for Class ${classLevel}.
+The student asked for a story: "${message}"${hasTopicContext ? ` (active topic context: "${currentTopic}")` : ''}.
+Tell a short, memorable 4-5 sentence story about a curious child (like Aarav, Meera, or a friendly animal) that accurately teaches the concept for Class ${classLevel}. ${accuracyInstruction}
 ${baseContext}`;
         break;
       }
 
       case 'example': {
-        const topicContext = this.getLastUserTopic(session, subject);
+        const hasTopicContext = Boolean(currentTopic) && currentTopic.toLowerCase() !== String(subject).toLowerCase();
         prompt = `Task: Everyday-Life Example Generation in ${language}.
-The student asked: "${message}" (topic context: "${topicContext}").
-Give a vivid, fun everyday example from a home, market, garden, or playground in India so a Class ${classLevel} child immediately gets it.
+The student asked: "${message}"${hasTopicContext ? ` (continuing active topic: "${currentTopic}")` : ''}.
+Give a fresh, vivid, factually accurate everyday example from home, school, nature, garden, or playground so a Class ${classLevel} child immediately understands ${hasTopicContext ? `"${currentTopic}"` : subject}. Do not repeat examples just used if an earlier explanation is in history. ${accuracyInstruction}
 ${baseContext}`;
         break;
       }
@@ -246,34 +391,80 @@ ${baseContext}`;
         break;
     }
 
-    return glossarySuffix ? `${prompt}${glossarySuffix}` : prompt;
+    return `${prompt}${glossarySuffix}${ragSuffix}`;
   }
 
-  async processMessage(sessionId, message, classLevel, subject, language) {
+  async processMessage(sessionId, message, classLevel, subject, language, options = {}) {
     const session = this.getSession(sessionId);
-    let intent = this.detectIntent(message);
+
+    // 1. Check whether academic scope (classLevel or subject) changed vs language-only switch
+    const prevClass = session.context?.classLevel;
+    const prevSubject = session.context?.subject;
+    const prevLanguage = session.context?.language;
+    const scopeChanged =
+      (prevClass !== null && prevClass !== undefined && Number(prevClass) !== Number(classLevel)) ||
+      (prevSubject && String(prevSubject).toLowerCase() !== String(subject).toLowerCase());
+    const languageSwitched = Boolean(!scopeChanged && prevLanguage && String(prevLanguage) !== String(language));
+
+    if (scopeChanged) {
+      session.activeTopic = null;
+      session.activeTopicHistory = [];
+      session.activeChapter = null;
+      console.log(`[AgenticWorkflow] Scope switched (${prevClass} ${prevSubject} -> ${classLevel} ${subject}); reset active context.`);
+    }
+
+    // Maintain chapter-scoped retrieval context until student explicitly exits or changes class/subject
+    if (options.clearChapter === true || options.chapter === '') {
+      session.activeChapter = null;
+    } else if (options.chapter && typeof options.chapter === 'string') {
+      const nextChap = options.chapter.trim();
+      if (!session.activeChapter || session.activeChapter.chapter !== nextChap) {
+        session.activeTopicHistory = [];
+      }
+      session.activeChapter = {
+        chapter: nextChap,
+        chapterNumber: options.chapterNumber ?? null
+      };
+    }
+
+    // 2. Analyze intent and distinguish follow-up vs explicit new topic
+    const analysis = this.analyzeMessage(message);
+    let intent = analysis.intent;
+    let isFollowUp = analysis.isFollowUp;
     let intentSource = 'rules';
 
-    if (!this.hasExplicitRuleMatch(message, intent) && groqService.isAvailable) {
-      const llmClassified = await this.classifyIntentWithLLM(message, session);
+    if (!this.hasExplicitRuleMatch(message, intent) && !isFollowUp && groqService.isAvailable && groqService.hasEligibleModel()) {
+      const llmClassified = await this.classifyIntentWithLLM(message, session.activeTopicHistory);
       if (llmClassified) {
         intent = llmClassified.intent;
         intentSource = 'llm';
+        if (['simplify', 'example', 'story'].includes(intent) && !analysis.hasExplicitTopic) {
+          isFollowUp = true;
+        }
       }
     }
 
-    const tasksExecuted = this.planWorkflowTasks(intent);
-    if (intentSource === 'llm' && !tasksExecuted.includes('llm_intent_classification')) {
-      tasksExecuted.unshift('llm_intent_classification');
+    // 3. Maintain scoped activeTopic and isolate topic boundaries
+    if (analysis.hasExplicitTopic && intent !== 'greeting') {
+      const nextTopic = analysis.explicitTopic || message;
+      if (!session.activeTopic || this.isDifferentTopic(session.activeTopic, nextTopic)) {
+        session.activeTopicHistory = [];
+      }
+      session.activeTopic = nextTopic;
     }
 
     const isDemo = !groqService.isAvailable;
+
+    // Pass ONLY activeTopicHistory so stale cross-subject/cross-topic turns never leak
+    const priorHistory = session.activeTopicHistory.slice(-6);
+    const activeTopicLabel = session.activeTopic || subject;
+    const glossaryQuery = isFollowUp && session.activeTopic ? `${session.activeTopic} ${message}` : message;
 
     let relevantTerms = [];
     let glossaryBlock = '';
     let glossaryTermsUsed = [];
     try {
-      relevantTerms = glossaryService.getRelevantTerms(message, language, subject);
+      relevantTerms = glossaryService.getRelevantTerms(glossaryQuery, language, subject);
       glossaryBlock = glossaryService.formatForPrompt(relevantTerms, language);
       glossaryTermsUsed = relevantTerms.map((t) => t.id);
     } catch {
@@ -282,11 +473,49 @@ ${baseContext}`;
       glossaryTermsUsed = [];
     }
 
-    console.log(`[AgenticWorkflow] intent=${intent} intentSource=${intentSource} glossaryTermsUsed=${JSON.stringify(glossaryTermsUsed)}`);
+    // Retrieve grounded NCERT textbook context ONLY for current class & subject
+    let ragResult = {
+      ragUsed: false,
+      answerType: 'general_ai',
+      reason: 'not_requested',
+      retrievalQuery: null,
+      sources: [],
+      contextBlock: ''
+    };
+    if (!isDemo && intent !== 'greeting' && intent !== 'assessment') {
+      try {
+        ragResult = await ragService.retrieveContext(message, {
+          classLevel,
+          subject,
+          language,
+          previousTopic: isFollowUp ? (session.activeTopic || '') : '',
+          isFollowUp,
+          intent,
+          chapter: session.activeChapter?.chapter || null,
+          chapterNumber: session.activeChapter?.chapterNumber ?? null,
+          topK: session.activeChapter ? 4 : 3
+        });
+      } catch (err) {
+        console.warn('[AgenticWorkflow] RAG retrieval fallback to general AI:', err.message);
+        ragResult = {
+          ragUsed: false,
+          answerType: 'general_ai',
+          reason: 'retrieval_error',
+          retrievalQuery: null,
+          sources: [],
+          contextBlock: ''
+        };
+      }
+    }
 
-    // Snapshot prior history BEFORE pushing current message (critical for simplify & chat history)
-    const priorHistory = session.history.slice(-8);
-    const previousTopic = this.getLastUserTopic(session, subject);
+    const tasksExecuted = this.planWorkflowTasks(intent, ragResult.ragUsed);
+    if (intentSource === 'llm' && !tasksExecuted.includes('llm_intent_classification')) {
+      tasksExecuted.unshift('llm_intent_classification');
+    }
+
+    console.log(
+      `[AgenticWorkflow] class=${classLevel} subject=${subject} lang=${language} intent=${intent} followUp=${isFollowUp} activeTopic="${session.activeTopic || ''}" scopeChanged=${scopeChanged} ragUsed=${ragResult.ragUsed} sources=${ragResult.sources.length}`
+    );
 
     let response;
     let structured = null;
@@ -294,17 +523,18 @@ ${baseContext}`;
 
     if (intent === 'assessment') {
       const cleanedTopic = message
-        .replace(/give|me|a|quiz|test|on|about|please|generate|create|make|क्विज़|दो|सवाल|बनाओ/gi, '')
+        .replace(/give|me|a|quiz|test|on|about|please|generate|create|make|क्विज़|दो|सवाल|बनाओ|कুইজ|দাও/gi, '')
         .trim();
-      const topic = cleanedTopic || (previousTopic !== subject ? previousTopic : subject);
+      const topic = analysis.explicitTopic || cleanedTopic || (activeTopicLabel !== subject ? activeTopicLabel : subject);
 
       if (!isDemo) {
-        quizData = await groqService.generateQuiz(topic, classLevel, subject, language);
+        quizData = await groqService.generateQuiz(topic, classLevel, subject, language, 3);
+        const qLen = quizData?.quiz?.length || 3;
         response = language === 'Hindi'
-          ? `बहुत बढ़िया! चलो "${topic}" पर एक मज़ेदार क्विज़ खेलते हैं! 🎯 नीचे 3 सवाल हैं:`
-          : `Awesome! Let's practice "${topic}" with a quick quiz for Class ${classLevel}! 🎯 Answer these 3 questions:`;
+          ? `बहुत बढ़िया! चलो "${topic}" पर एक मज़ेदार क्विज़ खेलते हैं! 🎯 नीचे ${qLen} सवाल हैं:`
+          : `Awesome! Let's practice "${topic}" with a quick quiz for Class ${classLevel}! 🎯 Answer these ${qLen} questions:`;
       } else {
-        quizData = this.getDemoQuiz(topic, classLevel, subject, language);
+        quizData = this.getDemoQuiz(topic, classLevel, subject, language, 3);
         response = `Here is a practice quiz on "${topic}" for Class ${classLevel} (${subject})! 🎯\n\n${DEMO_DISCLOSURE[language] || DEMO_DISCLOSURE.English}`;
       }
 
@@ -314,10 +544,25 @@ ${baseContext}`;
         story: '',
         adaptedClass: classLevel,
         targetLanguage: language,
-        glossaryTermsUsed
+        activeTopic: topic,
+        glossaryTermsUsed,
+        ragUsed: false,
+        answerType: isDemo ? 'demo' : 'general_ai',
+        sources: []
       };
     } else {
-      const taskPrompt = this.buildTaskPrompt(intent, message, classLevel, subject, language, session, glossaryBlock);
+      const ragContextBlock = ragResult.ragUsed ? ragResult.contextBlock : '';
+      const taskPrompt = this.buildTaskPrompt(
+        intent,
+        message,
+        classLevel,
+        subject,
+        language,
+        session,
+        glossaryBlock,
+        ragContextBlock,
+        { activeTopic: session.activeTopic, languageSwitched }
+      );
       const sarvamStatus = sarvamService.getStatus();
 
       let sarvamTranslatedNote = '';
@@ -342,7 +587,8 @@ ${baseContext}`;
           classLevel,
           subject,
           language,
-          priorHistory
+          priorHistory,
+          { ragUsed: ragResult.ragUsed }
         );
 
         structured = {
@@ -352,16 +598,21 @@ ${baseContext}`;
           encouragement: aiResult.encouragement,
           adaptedClass: classLevel,
           targetLanguage: language,
+          activeTopic: session.activeTopic || subject,
           sarvamTranslation: sarvamTranslatedNote || undefined,
           translationEngine: sarvamService.liveVerified ? 'Sarvam AI + Groq' : 'Groq Multilingual (Sarvam unconfigured/unverified)',
-          glossaryTermsUsed
+          glossaryTermsUsed,
+          ragUsed: ragResult.ragUsed,
+          answerType: ragResult.answerType,
+          retrievalQuery: ragResult.retrievalQuery || undefined,
+          sources: ragResult.sources
         };
 
         response = [aiResult.explanation, aiResult.everydayExample, aiResult.encouragement]
           .filter(Boolean)
           .join('\n\n');
       } else {
-        const demoResult = this.getDemoStructuredResponse(intent, message, classLevel, subject, language, previousTopic);
+        const demoResult = this.getDemoStructuredResponse(intent, message, classLevel, subject, language, activeTopicLabel);
         const explanationText = sarvamTranslatedNote
           ? `🌍 Sarvam AI Translation (${language}): ${sarvamTranslatedNote}`
           : demoResult.explanation;
@@ -371,11 +622,15 @@ ${baseContext}`;
           explanation: explanationText,
           adaptedClass: classLevel,
           targetLanguage: language,
+          activeTopic: session.activeTopic || subject,
           sarvamTranslation: sarvamTranslatedNote || undefined,
           translationEngine: sarvamTranslatedNote
             ? 'Sarvam AI Translation + Demo Templates'
             : `Demo Templates (${sarvamStatus.configured ? 'Sarvam error fallback' : 'No live AI key'})`,
-          glossaryTermsUsed
+          glossaryTermsUsed,
+          ragUsed: false,
+          answerType: 'demo',
+          sources: []
         };
         response = [
           explanationText,
@@ -388,14 +643,22 @@ ${baseContext}`;
       }
     }
 
-    // Save conversation context cleanly
+    // Save conversation turns in audit log and scoped activeTopicHistory
     session.history.push({ role: 'user', content: message });
     session.history.push({ role: 'assistant', content: response });
-    session.context = { classLevel, subject, language, lastIntent: intent };
-
-    if (session.history.length > 20) {
-      session.history = session.history.slice(-14);
+    if (session.history.length > 24) {
+      session.history = session.history.slice(-16);
     }
+
+    if (intent !== 'greeting') {
+      session.activeTopicHistory.push({ role: 'user', content: message });
+      session.activeTopicHistory.push({ role: 'assistant', content: response });
+      if (session.activeTopicHistory.length > 10) {
+        session.activeTopicHistory = session.activeTopicHistory.slice(-8);
+      }
+    }
+
+    session.context = { classLevel, subject, language, lastIntent: intent };
 
     return {
       response,
@@ -405,6 +668,11 @@ ${baseContext}`;
       structured,
       quizData,
       isDemo,
+      ragUsed: Boolean(!isDemo && ragResult.ragUsed),
+      answerType: isDemo ? 'demo' : (ragResult.ragUsed ? 'rag_grounded' : 'general_ai'),
+      retrievalQuery: (!isDemo && ragResult.retrievalQuery) ? ragResult.retrievalQuery : null,
+      activeChapter: session.activeChapter || null,
+      sources: (!isDemo && ragResult.ragUsed) ? ragResult.sources : [],
       sessionId
     };
   }
@@ -422,11 +690,14 @@ ${baseContext}`;
     }
 
     if (intent === 'simplify') {
+      const subjectSimpleExampleEn = (subject === 'Science' || subject === 'EVS')
+        ? `🏠 Everyday Example: Watch a green plant on a sunny balcony or windowsill 🌱 — with sunlight, water, and air it stays green and grows naturally!`
+        : `🏠 Everyday Example: Imagine counting 4 mangoes 🥭 on a plate. Take away 1 mango, and 3 mangoes remain. Breaking big ideas into clear small steps makes everything easier!`;
       const simplifiedByLang = {
         English: {
-          explanation: `Let's make "${topicLabel}" super simple for Class ${classLevel}! 🌈\nThink of it like sharing sweets with your friend: take one small piece at a time instead of everything at once.`,
-          everydayExample: `🏠 Everyday Example: Imagine you have 4 mangoes 🥭 on a plate. You eat 1 mango, and 3 mangoes stay on the plate. Every big idea works in small steps just like counting mangoes!`,
-          encouragement: `Did that feel easier? Tell me which part you want me to repeat! 😊`
+          explanation: `Let's make "${topicLabel}" super simple for Class ${classLevel} (${subject})! 🌈\nLet's focus on one clear, accurate step at a time.`,
+          everydayExample: subjectSimpleExampleEn,
+          encouragement: `Did that feel easier? Tell me which part you want me to clarify! 😊`
         },
         Hindi: {
           explanation: `चलो "${topicLabel}" को Class ${classLevel} के लिए बहुत आसान बनाते हैं! 🌈\nइसे ऐसे समझो जैसे दोस्तों के साथ लड्डू बाँटना — एक बार में एक छोटा कदम!`,
@@ -579,8 +850,9 @@ ${baseContext}`;
     return teachTemplates[language] || teachTemplates.English;
   }
 
-  getDemoQuiz(topic, classLevel, subject, language) {
+  getDemoQuiz(topic, classLevel, subject, language, count = 5) {
     const isHindi = language === 'Hindi';
+    const targetCount = Math.min(15, Math.max(1, Number(count) || 5));
 
     const subjectBanks = {
       Mathematics: classLevel <= 2
@@ -686,8 +958,24 @@ ${baseContext}`;
       ]
     };
 
-    const selectedQuestions = subjectBanks[subject] || subjectBanks.Mathematics;
-    return { quiz: selectedQuestions };
+    const baseQuestions = subjectBanks[subject] || subjectBanks.Mathematics;
+    const expanded = [];
+    for (let i = 0; i < targetCount; i++) {
+      if (i < baseQuestions.length) {
+        expanded.push(baseQuestions[i]);
+      } else {
+        const a = i + 2;
+        const b = (i % 5) + 3;
+        const sum = a + b;
+        expanded.push({
+          question: isHindi ? `${topic} अभ्यास #${i + 1}: ${a} + ${b} कितना होता है?` : `${topic} Practice #${i + 1}: What is ${a} + ${b}?`,
+          options: [String(sum - 1), String(sum), String(sum + 2), String(sum + 4)],
+          correctAnswer: 1,
+          explanation: isHindi ? `${a} + ${b} = ${sum}।` : `${a} + ${b} = ${sum}.`
+        });
+      }
+    }
+    return { quiz: expanded };
   }
 }
 

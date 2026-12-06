@@ -7,6 +7,7 @@ import Translation from './pages/Translation';
 import PracticeQuiz from './pages/PracticeQuiz';
 import LearningHistory from './pages/LearningHistory';
 import SettingsPage from './pages/Settings';
+import ChapterExplorer from './pages/ChapterExplorer';
 
 function AppContent() {
   const { currentPage } = useApp();
@@ -15,6 +16,7 @@ function AppContent() {
     switch (currentPage) {
       case 'dashboard': return <Dashboard />;
       case 'tutor': return <AITutor />;
+      case 'explorer': return <ChapterExplorer />;
       case 'translation': return <Translation />;
       case 'quiz': return <PracticeQuiz />;
       case 'history': return <LearningHistory />;

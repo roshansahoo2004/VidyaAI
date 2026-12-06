@@ -44,8 +44,12 @@ app.get('/health', (req, res) => {
 
 // Error handler
 app.use((err, req, res, next) => {
-  console.error('Server error:', err.message);
-  res.status(500).json({ success: false, error: 'Internal server error', message: err.message });
+  const sanitized = sarvamService.sanitizeErrorMessage(groqService.sanitizeErrorMessage(err));
+  console.error('Server error:', sanitized);
+  res.status(err?.status >= 400 && err?.status < 600 ? err.status : 500).json({
+    success: false,
+    error: 'Internal server error'
+  });
 });
 
 app.listen(PORT, async () => {

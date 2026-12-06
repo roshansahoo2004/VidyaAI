@@ -1,7 +1,14 @@
-import React, { useState } from 'react';
-import { Bot, User, Volume2, VolumeX, Copy, Check, AlertCircle, Sparkles, Loader2 } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import {
+  Bot, User, Volume2, VolumeX, Copy, Check, AlertCircle,
+  Sparkles, Loader2, BookOpen, ChevronDown, ChevronUp, FileText
+} from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { sarvamTextToSpeech } from '../services/api';
+import { normalizeMathAndMarkdown, mathTextToSpeech } from '../utils/mathTextUtils';
 import {
   speak,
   stopSpeaking,
@@ -9,15 +16,31 @@ import {
   isSpeechSynthesisSupported
 } from '../utils/speechUtils';
 
-function renderFormattedLine(line) {
-  const parts = line.split(/(\*\*.*?\*\*)/g);
-  return parts.map((part, idx) => {
-    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-      return <strong key={idx}>{part.slice(2, -2)}</strong>;
-    }
-    return <React.Fragment key={idx}>{part}</React.Fragment>;
-  });
-}
+const MARKDOWN_COMPONENTS = {
+  h1: ({ children }) => <h3 className="font-display font-bold text-base mt-3 mb-1.5 first:mt-0 text-gray-900">{children}</h3>,
+  h2: ({ children }) => <h4 className="font-display font-bold text-sm mt-3 mb-1.5 first:mt-0 text-gray-900">{children}</h4>,
+  h3: ({ children }) => <h5 className="font-display font-semibold text-sm mt-2.5 mb-1 first:mt-0 text-gray-900">{children}</h5>,
+  h4: ({ children }) => <h6 className="font-semibold text-sm mt-2 mb-1 first:mt-0 text-gray-800">{children}</h6>,
+  p: ({ children }) => <p className="mt-2 first:mt-0 leading-relaxed">{children}</p>,
+  ul: ({ children }) => <ul className="list-disc pl-5 mt-2 space-y-1">{children}</ul>,
+  ol: ({ children }) => <ol className="list-decimal pl-5 mt-2 space-y-1">{children}</ol>,
+  li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+  strong: ({ children }) => <strong className="font-semibold text-gray-900">{children}</strong>,
+  blockquote: ({ children }) => (
+    <blockquote className="border-l-3 border-primary-300 pl-3 my-2 text-gray-600 italic">{children}</blockquote>
+  ),
+  code: ({ inline, className, children }) => (
+    inline
+      ? <code className="bg-gray-100 text-gray-800 px-1.5 py-0.5 rounded text-xs font-mono">{children}</code>
+      : <pre className="bg-gray-50 border border-gray-200 rounded-xl p-2.5 my-2 overflow-x-auto text-xs font-mono"><code className={className}>{children}</code></pre>
+  )
+};
+
+const REHYPE_KATEX_OPTIONS = {
+  strict: false,
+  throwOnError: false,
+  trust: false
+};
 
 const INTENT_LABELS = {
   teach: 'Concept Explained',
@@ -35,6 +58,7 @@ export default function ChatMessage({ message, language }) {
   const [loadingAudio, setLoadingAudio] = useState(false);
   const [copied, setCopied] = useState(false);
   const [voiceError, setVoiceError] = useState('');
+  const [showSources, setShowSources] = useState(false);
   const isUser = message.role === 'user';
 
   const speakWithBrowserFallback = (cleanText) => {
@@ -69,7 +93,7 @@ export default function ChatMessage({ message, language }) {
     }
 
     setVoiceError('');
-    const cleanText = message.content.replace(/[*#_~`]/g, '').replace(/\n+/g, '. ');
+    const cleanText = mathTextToSpeech(message.content, language);
 
     if (systemStatus?.sarvam?.connected) {
       setLoadingAudio(true);
@@ -105,14 +129,17 @@ export default function ChatMessage({ message, language }) {
     speakWithBrowserFallback(cleanText);
   };
 
+  const renderedMarkdown = useMemo(
+    () => (isUser ? message.content : normalizeMathAndMarkdown(message.content)),
+    [isUser, message.content]
+  );
+
   const handleCopy = () => {
-    navigator.clipboard.writeText(message.content).then(() => {
+    navigator.clipboard.writeText(renderedMarkdown).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     });
   };
-
-  const lines = message.content.split('\n');
 
   return (
     <div className={`flex gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}>
@@ -132,11 +159,22 @@ export default function ChatMessage({ message, language }) {
             }
           `}
         >
-          {!isUser && (message.isDemo || message.intent) && (
+          {!isUser && (message.isDemo || message.intent || message.ragUsed || message.answerType) && (
             <div className="flex flex-wrap items-center gap-1.5 mb-2">
               {message.isDemo && (
                 <span className="text-xs bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-lg font-medium">
                   ⚠️ Demo Mode (Sample)
+                </span>
+              )}
+              {!message.isDemo && message.ragUsed && (
+                <span className="text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-lg font-medium inline-flex items-center gap-1">
+                  <BookOpen size={11} />
+                  RAG Grounded · NCERT
+                </span>
+              )}
+              {!message.isDemo && !message.ragUsed && message.answerType === 'general_ai' && message.intent !== 'greeting' && (
+                <span className="text-xs bg-slate-100 text-slate-600 border border-slate-200 px-2 py-0.5 rounded-lg font-medium">
+                  General AI
                 </span>
               )}
               {message.intent && INTENT_LABELS[message.intent] && (
@@ -153,13 +191,65 @@ export default function ChatMessage({ message, language }) {
             </div>
           )}
 
-          <div className="whitespace-pre-wrap break-words">
-            {lines.map((line, i) => (
-              <p key={i} className={`${i > 0 ? 'mt-1.5' : ''} ${line.trim() === '' ? 'h-2' : ''}`}>
-                {line.trim() === '' ? '\u00A0' : renderFormattedLine(line)}
-              </p>
-            ))}
-          </div>
+          {isUser ? (
+            <div className="whitespace-pre-wrap break-words">{message.content}</div>
+          ) : (
+            <div className="vidya-markdown break-words">
+              <ReactMarkdown
+                remarkPlugins={[remarkMath]}
+                rehypePlugins={[[rehypeKatex, REHYPE_KATEX_OPTIONS]]}
+                components={MARKDOWN_COMPONENTS}
+                skipHtml={true}
+              >
+                {renderedMarkdown}
+              </ReactMarkdown>
+            </div>
+          )}
+
+          {!isUser && message.ragUsed && Array.isArray(message.sources) && message.sources.length > 0 && (
+            <div className="mt-3 pt-2.5 border-t border-emerald-100">
+              <button
+                type="button"
+                onClick={() => setShowSources((prev) => !prev)}
+                className="w-full flex items-center justify-between text-xs font-semibold text-emerald-700 hover:text-emerald-800 bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-1.5 transition-colors"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <FileText size={13} />
+                  Knowledge Sources ({message.sources.length} NCERT {message.sources.length === 1 ? 'excerpt' : 'excerpts'})
+                </span>
+                {showSources ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              </button>
+
+              {showSources && (
+                <div className="mt-2 space-y-2">
+                  {message.sources.map((src, idx) => (
+                    <div
+                      key={src.id || idx}
+                      className="text-xs bg-emerald-50/40 border border-emerald-100 rounded-xl p-2.5 space-y-1"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        <span className="font-semibold text-gray-800">{src.book}</span>
+                        <span className="text-[11px] bg-white text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded-md font-medium">
+                          Class {src.classLevel} · {src.subject} · Page {src.page}
+                        </span>
+                      </div>
+                      <p className="text-[11px] font-medium text-emerald-800">{src.chapter}</p>
+                      {src.excerpt && (
+                        <p className="text-[11px] text-gray-600 leading-relaxed bg-white/80 rounded-lg p-2 border border-gray-100">
+                          “{src.excerpt}”
+                        </p>
+                      )}
+                      {src.sourceFile && (
+                        <p className="text-[10px] text-gray-400">
+                          Source PDF: {src.sourceFile}{typeof src.score === 'number' ? ` · Match ${(src.score * 100).toFixed(0)}%` : ''}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {!isUser && (

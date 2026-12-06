@@ -30,6 +30,7 @@ export const UI_TRANSLATIONS = {
       nav: {
         dashboard: 'Dashboard',
         tutor: 'AI Tutor',
+        explorer: 'Chapter Explorer',
         translation: 'Translation',
         quiz: 'Practice Quiz',
         history: 'Learning History',
@@ -92,7 +93,24 @@ export const UI_TRANSLATIONS = {
       },
       topicsHeading: (classText, subjectName) => `Topics for ${classText} ${subjectName}`,
       loadingTopics: 'Loading topics...',
-      tapToLearn: 'Tap to learn'
+      tapToLearn: 'Tap to learn',
+      knowledgeBase: {
+        title: 'NCERT Knowledge Base (RAG)',
+        subtitle: 'Curriculum-grounded textbooks powering VidyaAI answers',
+        statusReady: 'RAG Available',
+        statusNotReady: 'Not Indexed',
+        booksLabel: 'Indexed Books',
+        docsLabel: 'Indexed Chapters',
+        chunksLabel: 'Vector Chunks',
+        classesLabel: 'Classes',
+        subjectsLabel: 'Available Subjects',
+        coverageNote: 'Grounded NCERT textbooks are indexed for Classes 1–5 English and Mathematics, and Classes 3–5 EVS & Science (Our Wondrous World — The World Around Us). Classes 1–2 Science and EVS use General AI mode.',
+        openExplorerBtn: 'Explore Chapters',
+        showBooks: 'View indexed books',
+        hideBooks: 'Hide indexed books',
+        chaptersWord: 'chapters',
+        chunksWord: 'chunks'
+      }
     }
   },
 
@@ -105,6 +123,7 @@ export const UI_TRANSLATIONS = {
       nav: {
         dashboard: 'डैशबोर्ड',
         tutor: 'AI ट्यूटर',
+        explorer: 'अध्याय एक्सप्लोरर',
         translation: 'अनुवाद',
         quiz: 'अभ्यास प्रश्नोत्तरी',
         history: 'सीखने का इतिहास',
@@ -167,7 +186,24 @@ export const UI_TRANSLATIONS = {
       },
       topicsHeading: (classText, subjectName) => `${classText} ${subjectName} के विषय`,
       loadingTopics: 'विषय लोड हो रहे हैं...',
-      tapToLearn: 'सीखने के लिए टैप करें'
+      tapToLearn: 'सीखने के लिए टैप करें',
+      knowledgeBase: {
+        title: 'NCERT ज्ञान आधार (RAG)',
+        subtitle: 'पाठ्यक्रम आधारित पाठ्यपुस्तकें जो VidyaAI के उत्तरों को सटीक बनाती हैं',
+        statusReady: 'RAG उपलब्ध',
+        statusNotReady: 'इंडेक्स नहीं है',
+        booksLabel: 'इंडेक्स की गई पुस्तकें',
+        docsLabel: 'अध्याय PDF',
+        chunksLabel: 'वेक्टर भाग',
+        classesLabel: 'कक्षाएँ',
+        subjectsLabel: 'उपलब्ध विषय',
+        coverageNote: 'कक्षा 1–5 अंग्रेज़ी और गणित तथा कक्षा 3–5 EVS व विज्ञान (Our Wondrous World — The World Around Us) के लिए NCERT पुस्तकें इंडेक्स हैं। कक्षा 1–2 विज्ञान और EVS के लिए सामान्य AI मोड उपयोग होता है।',
+        openExplorerBtn: 'अध्याय देखें',
+        showBooks: 'इंडेक्स पुस्तकें देखें',
+        hideBooks: 'पुस्तकें छिपाएँ',
+        chaptersWord: 'अध्याय',
+        chunksWord: 'भाग'
+      }
     }
   },
 
@@ -180,6 +216,7 @@ export const UI_TRANSLATIONS = {
       nav: {
         dashboard: 'ਡੈਸ਼ਬੋਰਡ',
         tutor: 'AI ਟਿਊਟਰ',
+        explorer: 'ਅਧਿਆਇ ਐਕਸਪਲੋਰਰ',
         translation: 'ਅਨੁਵਾਦ',
         quiz: 'ਅਭਿਆਸ ਕੁਇਜ਼',
         history: 'ਸਿੱਖਣ ਦਾ ਇਤਿਹਾਸ',
@@ -242,7 +279,24 @@ export const UI_TRANSLATIONS = {
       },
       topicsHeading: (classText, subjectName) => `${classText} ${subjectName} ਦੇ ਵਿਸ਼ੇ`,
       loadingTopics: 'ਵਿਸ਼ੇ ਲੋਡ ਹੋ ਰਹੇ ਹਨ...',
-      tapToLearn: 'ਸਿੱਖਣ ਲਈ ਟੈਪ ਕਰੋ'
+      tapToLearn: 'ਸਿੱਖਣ ਲਈ ਟੈਪ ਕਰੋ',
+      knowledgeBase: {
+        title: 'NCERT ਗਿਆਨ ਆਧਾਰ (RAG)',
+        subtitle: 'ਪਾਠਕ੍ਰਮ-ਆਧਾਰਿਤ ਕਿਤਾਬਾਂ ਜੋ VidyaAI ਦੇ ਜਵਾਬਾਂ ਨੂੰ ਸਟੀਕ ਬਣਾਉਂਦੀਆਂ ਹਨ',
+        statusReady: 'RAG ਉਪਲਬਧ',
+        statusNotReady: 'ਇੰਡੈਕਸ ਨਹੀਂ ਹੈ',
+        booksLabel: 'ਇੰਡੈਕਸ ਕਿਤਾਬਾਂ',
+        docsLabel: 'ਅਧਿਆਇ PDF',
+        chunksLabel: 'ਵੈਕਟਰ ਹਿੱਸੇ',
+        classesLabel: 'ਜਮਾਤਾਂ',
+        subjectsLabel: 'ਉਪਲਬਧ ਵਿਸ਼ੇ',
+        coverageNote: 'ਜਮਾਤ 1–5 ਅੰਗਰੇਜ਼ੀ ਅਤੇ ਗਣਿਤ ਅਤੇ ਜਮਾਤ 3–5 EVS ਤੇ ਵਿਗਿਆਨ (Our Wondrous World — The World Around Us) ਲਈ NCERT ਕਿਤਾਬਾਂ ਇੰਡੈਕਸ ਹਨ। ਜਮਾਤ 1–2 ਵਿਗਿਆਨ ਅਤੇ EVS ਲਈ ਆਮ AI ਮੋਡ ਵਰਤਿਆ ਜਾਂਦਾ ਹੈ।',
+        openExplorerBtn: 'ਅਧਿਆਇ ਵੇਖੋ',
+        showBooks: 'ਇੰਡੈਕਸ ਕਿਤਾਬਾਂ ਦੇਖੋ',
+        hideBooks: 'ਕਿਤਾਬਾਂ ਲੁਕਾਓ',
+        chaptersWord: 'ਅਧਿਆਇ',
+        chunksWord: 'ਹਿੱਸੇ'
+      }
     }
   },
 
@@ -255,6 +309,7 @@ export const UI_TRANSLATIONS = {
       nav: {
         dashboard: 'ଡ୍ୟାଶବୋର୍ଡ',
         tutor: 'AI ଶିକ୍ଷକ',
+        explorer: 'ଅଧ୍ୟାୟ ଏକ୍ସପ୍ଲୋରର',
         translation: 'ଅନୁବାଦ',
         quiz: 'ଅଭ୍ୟାସ କୁଇଜ୍',
         history: 'ଶିକ୍ଷା ଇତିହାସ',
@@ -317,7 +372,24 @@ export const UI_TRANSLATIONS = {
       },
       topicsHeading: (classText, subjectName) => `${classText} ${subjectName} ର ବିଷୟଗୁଡ଼ିକ`,
       loadingTopics: 'ବିଷୟ ଲୋଡ୍ ହେଉଛି...',
-      tapToLearn: 'ଶିଖିବାକୁ ଟ୍ୟାପ୍ କରନ୍ତୁ'
+      tapToLearn: 'ଶିଖିବାକୁ ଟ୍ୟାପ୍ କରନ୍ତୁ',
+      knowledgeBase: {
+        title: 'NCERT ଜ୍ଞାନ ଆଧାର (RAG)',
+        subtitle: 'ପାଠ୍ୟକ୍ରମ-ଆଧାରିତ ପାଠ୍ୟପୁସ୍ତକ ଯାହା VidyaAI ଉତ୍ତରକୁ ସଠିକ୍ କରେ',
+        statusReady: 'RAG ଉପଲବ୍ଧ',
+        statusNotReady: 'ଇଣ୍ଡେକ୍ସ ହୋଇନାହିଁ',
+        booksLabel: 'ଇଣ୍ଡେକ୍ସ ପୁସ୍ତକ',
+        docsLabel: 'ଅଧ୍ୟାୟ PDF',
+        chunksLabel: 'ଭେକ୍ଟର ଅଂଶ',
+        classesLabel: 'ଶ୍ରେଣୀ',
+        subjectsLabel: 'ଉପଲବ୍ଧ ବିଷୟ',
+        coverageNote: 'ଶ୍ରେଣୀ 1–5 ଇଂରାଜୀ ଓ ଗଣିତ ଏବଂ ଶ୍ରେଣୀ 3–5 EVS ଓ ବିଜ୍ଞାନ (Our Wondrous World — The World Around Us) ପାଇଁ NCERT ପୁସ୍ତକ ଇଣ୍ଡେକ୍ସ ଅଛି। ଶ୍ରେଣୀ 1–2 ବିଜ୍ଞାନ ଏବଂ EVS ପାଇଁ ସାଧାରଣ AI ମୋଡ୍ ବ୍ୟବହୃତ ହୁଏ।',
+        openExplorerBtn: 'ଅଧ୍ୟାୟ ଦେଖନ୍ତୁ',
+        showBooks: 'ଇଣ୍ଡେକ୍ସ ପୁସ୍ତକ ଦେଖନ୍ତୁ',
+        hideBooks: 'ପୁସ୍ତକ ଲୁଚାନ୍ତୁ',
+        chaptersWord: 'ଅଧ୍ୟାୟ',
+        chunksWord: 'ଅଂଶ'
+      }
     }
   },
 
@@ -330,6 +402,7 @@ export const UI_TRANSLATIONS = {
       nav: {
         dashboard: 'ড্যাশবোর্ড',
         tutor: 'AI শিক্ষক',
+        explorer: 'অধ্যায় এক্সপ্লোরার',
         translation: 'অনুবাদ',
         quiz: 'অনুশীলন কুইজ',
         history: 'শেখার ইতিহাস',
@@ -392,7 +465,24 @@ export const UI_TRANSLATIONS = {
       },
       topicsHeading: (classText, subjectName) => `${classText} ${subjectName}-এর বিষয়সমূহ`,
       loadingTopics: 'বিষয় লোড হচ্ছে...',
-      tapToLearn: 'শিখতে ট্যাপ করো'
+      tapToLearn: 'শিখতে ট্যাপ করো',
+      knowledgeBase: {
+        title: 'NCERT জ্ঞান ভাণ্ডার (RAG)',
+        subtitle: 'পাঠ্যবই-ভিত্তিক তথ্য যা VidyaAI-এর উত্তরকে নির্ভুল করে',
+        statusReady: 'RAG উপলব্ধ',
+        statusNotReady: 'ইন্ডেক্স করা নেই',
+        booksLabel: 'ইন্ডেক্স করা বই',
+        docsLabel: 'অধ্যায় PDF',
+        chunksLabel: 'ভেক্টর অংশ',
+        classesLabel: 'শ্রেণি',
+        subjectsLabel: 'উপলব্ধ বিষয়',
+        coverageNote: 'শ্রেণি 1–5 ইংরেজি ও গণিত এবং শ্রেণি 3–5 EVS ও বিজ্ঞান (Our Wondrous World — The World Around Us)-এর NCERT বই ইন্ডেক্স করা আছে। শ্রেণি 1–2 বিজ্ঞান ও EVS-এর জন্য সাধারণ AI মোড ব্যবহৃত হয়।',
+        openExplorerBtn: 'অধ্যায় দেখো',
+        showBooks: 'ইন্ডেক্স করা বই দেখো',
+        hideBooks: 'বই লুকাও',
+        chaptersWord: 'অধ্যায়',
+        chunksWord: 'অংশ'
+      }
     }
   },
 
@@ -405,6 +495,7 @@ export const UI_TRANSLATIONS = {
       nav: {
         dashboard: 'முகப்பு',
         tutor: 'AI ஆசிரியர்',
+        explorer: 'அத்தியாய உலாவி',
         translation: 'மொழிபெயர்ப்பு',
         quiz: 'பயிற்சி வினாடி வினா',
         history: 'கற்றல் வரலாறு',
@@ -467,7 +558,24 @@ export const UI_TRANSLATIONS = {
       },
       topicsHeading: (classText, subjectName) => `${classText} ${subjectName} பாடத் தலைப்புகள்`,
       loadingTopics: 'தலைப்புகள் ஏற்றப்படுகின்றன...',
-      tapToLearn: 'கற்கத் தட்டவும்'
+      tapToLearn: 'கற்கத் தட்டவும்',
+      knowledgeBase: {
+        title: 'NCERT அறிவுத் தளம் (RAG)',
+        subtitle: 'VidyaAI பதில்களை வலுப்படுத்தும் பாடநூல் அடிப்படைத் தகவல்கள்',
+        statusReady: 'RAG தயார்',
+        statusNotReady: 'இணைக்கப்படவில்லை',
+        booksLabel: 'பாடநூல்கள்',
+        docsLabel: 'அத்தியாய PDFகள்',
+        chunksLabel: 'தகவல் பகுதிகள்',
+        classesLabel: 'வகுப்புகள்',
+        subjectsLabel: 'உள்ள பாடங்கள்',
+        coverageNote: 'வகுப்பு 1–5 ஆங்கிலம், கணிதம் மற்றும் வகுப்பு 3–5 EVS & அறிவியல் (Our Wondrous World — The World Around Us) NCERT நூல்கள் இணைக்கப்பட்டுள்ளன. வகுப்பு 1–2 அறிவியல் மற்றும் EVS பொது AI முறையில் இயங்கும்.',
+        openExplorerBtn: 'அத்தியாயங்களைக் காண்க',
+        showBooks: 'பாடநூல்களைக் காண்க',
+        hideBooks: 'நூல்களை மறை',
+        chaptersWord: 'அத்தியாயங்கள்',
+        chunksWord: 'பகுதிகள்'
+      }
     }
   },
 
@@ -480,6 +588,7 @@ export const UI_TRANSLATIONS = {
       nav: {
         dashboard: 'డ్యాష్‌బోర్డ్',
         tutor: 'AI టీచర్',
+        explorer: 'అధ్యాయ అన్వేషి',
         translation: 'అనువాదం',
         quiz: 'ప్రాక్టీస్ క్విజ్',
         history: 'నేర్చుకున్న చరిత్ర',
@@ -542,7 +651,24 @@ export const UI_TRANSLATIONS = {
       },
       topicsHeading: (classText, subjectName) => `${classText} ${subjectName} అంశాలు`,
       loadingTopics: 'అంశాలు లోడ్ అవుతున్నాయి...',
-      tapToLearn: 'నేర్చుకోవడానికి నొక్కండి'
+      tapToLearn: 'నేర్చుకోవడానికి నొక్కండి',
+      knowledgeBase: {
+        title: 'NCERT జ్ఞాన కోశం (RAG)',
+        subtitle: 'VidyaAI సమాధానాలకు ఆధారమైన పాఠ్యపుస్తక సమాచారం',
+        statusReady: 'RAG అందుబాటులో ఉంది',
+        statusNotReady: 'ఇండెక్స్ కాలేదు',
+        booksLabel: 'పుస్తకాలు',
+        docsLabel: 'అధ్యాయ PDFలు',
+        chunksLabel: 'వెక్టర్ భాగాలు',
+        classesLabel: 'తరగతులు',
+        subjectsLabel: 'అందుబాటులో ఉన్న విషయాలు',
+        coverageNote: '1–5 తరగతుల ఇంగ్లీష్, గణితం మరియు 3–5 తరగతుల EVS & విజ్ఞాన శాస్త్రం (Our Wondrous World — The World Around Us) NCERT పుస్తకాలు ఇండెక్స్ చేయబడ్డాయి. 1–2 తరగతుల విజ్ఞాన శాస్త్రం మరియు EVS సాధారణ AI మోడ్‌లో ఉంటాయి.',
+        openExplorerBtn: 'అధ్యాయాలను చూడండి',
+        showBooks: 'పుస్తకాలను చూడండి',
+        hideBooks: 'పుస్తకాలను దాచు',
+        chaptersWord: 'అధ్యాయాలు',
+        chunksWord: 'భాగాలు'
+      }
     }
   },
 
@@ -555,6 +681,7 @@ export const UI_TRANSLATIONS = {
       nav: {
         dashboard: 'डॅशबोर्ड',
         tutor: 'AI शिक्षक',
+        explorer: 'प्रकरण एक्सप्लोरर',
         translation: 'भाषांतर',
         quiz: 'सराव प्रश्नमंजुषा',
         history: 'शिकण्याचा इतिहास',
@@ -617,7 +744,24 @@ export const UI_TRANSLATIONS = {
       },
       topicsHeading: (classText, subjectName) => `${classText} ${subjectName} मधील घटक`,
       loadingTopics: 'घटक लोड होत आहेत...',
-      tapToLearn: 'शिकण्यासाठी टॅप करा'
+      tapToLearn: 'शिकण्यासाठी टॅप करा',
+      knowledgeBase: {
+        title: 'NCERT ज्ञान भांडार (RAG)',
+        subtitle: 'VidyaAI च्या उत्तरांना अचूक बनवणारी अभ्यासक्रम-आधारित पाठ्यपुस्तके',
+        statusReady: 'RAG उपलब्ध',
+        statusNotReady: 'इंडेक्स केलेले नाही',
+        booksLabel: 'इंडेक्स केलेली पुस्तके',
+        docsLabel: 'प्रकरण PDF',
+        chunksLabel: 'वेक्टर भाग',
+        classesLabel: 'इयत्ता',
+        subjectsLabel: 'उपलब्ध विषय',
+        coverageNote: 'इयत्ता 1–5 इंग्रजी व गणित तसेच इयत्ता 3–5 EVS आणि विज्ञान (Our Wondrous World — The World Around Us) ची NCERT पुस्तके इंडेक्स आहेत. इयत्ता 1–2 विज्ञान आणि EVS साठी सामान्य AI मोड वापरला जातो.',
+        openExplorerBtn: 'प्रकरणे पहा',
+        showBooks: 'पुस्तके पहा',
+        hideBooks: 'पुस्तके लपवा',
+        chaptersWord: 'प्रकरणे',
+        chunksWord: 'भाग'
+      }
     }
   }
 };

@@ -5,14 +5,18 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node server.js"
+    "dev": "node server.js",
+    "ingest": "node src/rag/ingest.js"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "adm-zip": "^0.6.1",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.1",
     "express-rate-limit": "^7.4.1",
     "helmet": "^8.0.0",
+    "pdfjs-dist": "^6.5.438",
     "uuid": "^11.0.3"
   }
 }

@@ -53,4 +53,14 @@
   }
   .typing-dot:nth-child(2) { animation-delay: 0.2s; }
   .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+  .vidya-markdown .katex {
+    font-size: 1.05em;
+  }
+  .vidya-markdown .katex-display {
+    overflow-x: auto;
+    overflow-y: hidden;
+    margin: 0.65rem 0;
+    padding: 0.25rem 0;
+  }
 }

@@ -62,11 +62,21 @@ export default function LearningHistory() {
                   </span>
                   {entry.type === 'quiz' && (
                     <span className="text-xs bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full font-medium">
-                      Quiz
+                      Quiz{Number.isFinite(entry.percentage) ? ` · ${entry.percentage}%` : ''}
+                    </span>
+                  )}
+                  {entry.difficulty && (
+                    <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full font-medium">
+                      {entry.difficulty}
                     </span>
                   )}
                 </div>
                 <p className="text-sm text-gray-600 line-clamp-2">{entry.preview}</p>
+                {Array.isArray(entry.weakTopics) && entry.weakTopics.length > 0 && (
+                  <p className="text-xs text-amber-700 mt-1">
+                    Weak topics: {entry.weakTopics.join(', ')}
+                  </p>
+                )}
                 <div className="flex items-center justify-between mt-2">
                   <p className="text-xs text-gray-400">
                     {new Date(entry.timestamp).toLocaleString()}

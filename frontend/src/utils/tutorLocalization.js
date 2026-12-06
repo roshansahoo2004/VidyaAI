@@ -176,3 +176,126 @@ export function getTutorLocalization(language, classLevel = 3, subject = 'Mathem
     ]
   };
 }
+
+const SERVICE_LIMIT_MESSAGES = {
+  English: {
+    dailyQuota: 'The AI service is temporarily unavailable due to its daily usage limit. Please try again later.',
+    rateLimited: 'The AI service is temporarily busy due to its usage limit. Please wait a moment and try again.',
+    genericError: 'Unable to reach the AI service right now. Your question is saved—please try again.',
+    incompleteQuiz: (got, req) => `Generated ${got} of ${req} valid questions. Please click Retry to load the full quiz.`,
+    retryWaitHint: (waitStr) => `Estimated reset: ${waitStr}`,
+    retryLabel: 'Retry'
+  },
+  Hindi: {
+    dailyQuota: 'दैनिक उपयोग सीमा पूरी होने के कारण AI सेवा अभी अस्थायी रूप से उपलब्ध नहीं है। कृपया बाद में पुनः प्रयास करें।',
+    rateLimited: 'अधिक अनुरोधों की सीमा के कारण AI सेवा अभी व्यस्त है। कृपया थोड़ा रुककर फिर से प्रयास करें।',
+    genericError: 'अभी AI सेवा से उत्तर प्राप्त नहीं हो सका। आपका प्रश्न सुरक्षित है—कृपया पुनः प्रयास करें।',
+    incompleteQuiz: (got, req) => `${req} में से केवल ${got} प्रश्न बन सके। पूरा क्विज़ पाने के लिए कृपया पुनः प्रयास करें।`,
+    retryWaitHint: (waitStr) => `अनुमानित प्रतीक्षा समय: ${waitStr}`,
+    retryLabel: 'पुनः प्रयास करें'
+  },
+  Punjabi: {
+    dailyQuota: 'ਰੋਜ਼ਾਨਾ ਵਰਤੋਂ ਦੀ ਸੀਮਾ ਪੂਰੀ ਹੋਣ ਕਾਰਨ AI ਸੇਵਾ ਇਸ ਵੇਲੇ ਅਸਥਾਈ ਤੌਰ ਤੇ ਉਪਲਬਧ ਨਹੀਂ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ ਬਾਅਦ ਵਿੱਚ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।',
+    rateLimited: 'ਵਰਤੋਂ ਦੀ ਸੀਮਾ ਕਾਰਨ AI ਸੇਵਾ ਇਸ ਵੇਲੇ ਰੁਝੀ ਹੋਈ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ ਥੋੜ੍ਹੀ ਦੇਰ ਬਾਅਦ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।',
+    genericError: 'ਇਸ ਵੇਲੇ AI ਸੇਵਾ ਤੋਂ ਜਵਾਬ ਨਹੀਂ ਮਿਲ ਸਕਿਆ। ਤੁਹਾਡਾ ਸਵਾਲ ਸੁਰੱਖਿਅਤ ਹੈ—ਕਿਰਪਾ ਕਰਕੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।',
+    incompleteQuiz: (got, req) => `${req} ਵਿੱਚੋਂ ਸਿਰਫ਼ ${got} ਸਵਾਲ ਤਿਆਰ ਹੋਏ। ਪੂਰੇ ਕੁਇਜ਼ ਲਈ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।`,
+    retryWaitHint: (waitStr) => `ਅੰਦਾਜ਼ਨ ਉਡੀਕ ਸਮਾਂ: ${waitStr}`,
+    retryLabel: 'ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ'
+  },
+  Odia: {
+    dailyQuota: 'ଦୈନିକ ବ୍ୟବହାର ସୀମା ପୂରଣ ହୋଇଥିବାରୁ AI ସେବା ବର୍ତ୍ତମାନ ଅସ୍ଥାୟୀ ଭାବରେ ଉପଲବ୍ଧ ନାହିଁ। ଦୟାକରି ପରେ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।',
+    rateLimited: 'ବ୍ୟବହାର ସୀମା ଯୋଗୁଁ AI ସେବା ବର୍ତ୍ତମାନ ବ୍ୟସ୍ତ ଅଛି। ଦୟାକରି କିଛି ସମୟ ଅପେକ୍ଷା କରି ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।',
+    genericError: 'ବର୍ତ୍ତମାନ AI ସେବାରୁ ଉତ୍ତର ମିଳିପାରିଲା ନାହିଁ। ଆପଣଙ୍କ ପ୍ରଶ୍ନ ସୁରକ୍ଷିତ ଅଛି—ଦୟାକରି ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।',
+    incompleteQuiz: (got, req) => `${req}ଟି ରୁ କେବଳ ${got}ଟି ପ୍ରଶ୍ନ ପ୍ରସ୍ତୁତ ହୋଇଛି। ସମ୍ପୂର୍ଣ୍ଣ କୁଇଜ୍ ପାଇଁ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।`,
+    retryWaitHint: (waitStr) => `ଆନୁମାନିକ ଅପେକ୍ଷା ସମୟ: ${waitStr}`,
+    retryLabel: 'ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ'
+  },
+  Bengali: {
+    dailyQuota: 'দৈনিক ব্যবহারের সীমা পূর্ণ হওয়ায় AI সেবাটি এখন সাময়িকভাবে উপলব্ধ নয়। অনুগ্রহ করে পরে আবার চেষ্টা করো।',
+    rateLimited: 'ব্যবহারের সীমার কারণে AI সেবাটি এখন ব্যস্ত রয়েছে। অনুগ্রহ করে কিছুক্ষণ অপেক্ষা করে আবার চেষ্টা করো।',
+    genericError: 'এখন AI সেবা থেকে উত্তর পাওয়া যায়নি। তোমার প্রশ্ন সংরক্ষিত আছে—অনুগ্রহ করে আবার চেষ্টা করো।',
+    incompleteQuiz: (got, req) => `${req}টি প্রশ্নের মধ্যে ${got}টি প্রশ্ন তৈরি হয়েছে। সম্পূর্ণ কুইজ পেতে আবার চেষ্টা করো।`,
+    retryWaitHint: (waitStr) => `আনুমানিক অপেক্ষার সময়: ${waitStr}`,
+    retryLabel: 'আবার চেষ্টা করো'
+  },
+  Tamil: {
+    dailyQuota: 'தினசரி பயன்பாட்டு வரம்பு முடிந்துவிட்டதால் AI சேவை தற்காலிகமாக கிடைக்கவில்லை. தயவுசெய்து பின்னர் மீண்டும் முயற்சிக்கவும்.',
+    rateLimited: 'பயன்பாட்டு வரம்பு காரணமாக AI சேவை தற்போது பிஸியாக உள்ளது. சற்று காத்திருந்து மீண்டும் முயற்சிக்கவும்.',
+    genericError: 'தற்போது AI சேவையிலிருந்து பதில் பெற முடியவில்லை. உங்கள் கேள்வி பாதுகாப்பாக உள்ளது—மீண்டும் முயற்சிக்கவும்.',
+    incompleteQuiz: (got, req) => `${req} கேள்விகளில் ${got} மட்டுமே உருவாகின. முழு வினாடி வினாவிற்கு மீண்டும் முயற்சிக்கவும்.`,
+    retryWaitHint: (waitStr) => `மதிப்பிடப்பட்ட காத்திருப்பு: ${waitStr}`,
+    retryLabel: 'மீண்டும் முயற்சி'
+  },
+  Telugu: {
+    dailyQuota: 'రోజువారీ వినియోగ పరిమితి పూర్తయినందున AI సేవ ప్రస్తుతం తాత్కాలికంగా అందుబాటులో లేదు. దయచేసి కొంత సమయం తర్వాత మళ్లీ ప్రయత్నించండి.',
+    rateLimited: 'వినియోగ పరిమితి కారణంగా AI సేవ ప్రస్తుతం బిజీగా ఉంది. దయచేసి కాసేపు ఆగి మళ్లీ ప్రయత్నించండి.',
+    genericError: 'ప్రస్తుతం AI సేవ నుండి సమాధానం రాలేదు. మీ ప్రశ్న సురక్షితంగా ఉంది—దయచేసి మళ్లీ ప్రయత్నించండి.',
+    incompleteQuiz: (got, req) => `${req} ప్రశ్నలలో ${got} మాత్రమే తయారయ్యాయి. పూర్తి క్విజ్ కోసం మళ్లీ ప్రయత్నించండి.`,
+    retryWaitHint: (waitStr) => `అంచనా సమయం: ${waitStr}`,
+    retryLabel: 'మళ్లీ ప్రయత్నించండి'
+  },
+  Marathi: {
+    dailyQuota: 'दैनिक वापराची मर्यादा पूर्ण झाल्यामुळे AI सेवा सध्या तात्पुरती उपलब्ध नाही. कृपया थोड्या वेळाने पुन्हा प्रयत्न करा.',
+    rateLimited: 'वापर मर्यादेमुळे AI सेवा सध्या व्यस्त आहे. कृपया थोडा वेळ थांबून पुन्हा प्रयत्न करा.',
+    genericError: 'सध्या AI सेवेकडून उत्तर मिळू शकले नाही. तुमचा प्रश्न सुरक्षित आहे—कृपया पुन्हा प्रयत्न करा.',
+    incompleteQuiz: (got, req) => `${req} पैकी फक्त ${got} प्रश्न तयार झाले. पूर्ण चाचणीसाठी पुन्हा प्रयत्न करा.`,
+    retryWaitHint: (waitStr) => `अंदाजे प्रतीक्षा वेळ: ${waitStr}`,
+    retryLabel: 'पुन्हा प्रयत्न करा'
+  }
+};
+
+export function formatWaitDuration(seconds) {
+  const sec = Number(seconds);
+  if (!Number.isFinite(sec) || sec <= 0) return '';
+  if (sec < 60) return `~${Math.ceil(sec)}s`;
+  const mins = Math.ceil(sec / 60);
+  if (mins < 60) return `~${mins} min`;
+  const hrs = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  return remMins > 0 ? `~${hrs}h ${remMins}m` : `~${hrs}h`;
+}
+
+export function formatAiServiceError(err, language = 'English') {
+  const strings = SERVICE_LIMIT_MESSAGES[language] || SERVICE_LIMIT_MESSAGES.English;
+  const status = err?.response?.status;
+  const data = err?.response?.data || {};
+  const errorCode = data?.errorCode || '';
+  const retryAfterSeconds = Number(data?.retryAfterSeconds) || null;
+  const isDailyQuota = Boolean(data?.isDailyQuotaExhausted || errorCode === 'DAILY_QUOTA_EXHAUSTED');
+  const isQuotaError = status === 429 || errorCode === 'RATE_LIMITED' || isDailyQuota;
+
+  if (isQuotaError) {
+    const baseMsg = isDailyQuota ? strings.dailyQuota : strings.rateLimited;
+    const waitStr = formatWaitDuration(retryAfterSeconds);
+    return {
+      isQuotaError: true,
+      isDailyQuota,
+      retryAfterSeconds,
+      message: baseMsg,
+      waitHint: waitStr ? strings.retryWaitHint(waitStr) : '',
+      retryLabel: strings.retryLabel
+    };
+  }
+
+  if (errorCode === 'INCOMPLETE_QUIZ') {
+    const got = Number(data?.generatedCount ?? 0);
+    const req = Number(data?.requestedCount ?? 0);
+    return {
+      isQuotaError: false,
+      isDailyQuota: false,
+      retryAfterSeconds: null,
+      message: strings.incompleteQuiz ? strings.incompleteQuiz(got, req) : strings.genericError,
+      waitHint: '',
+      retryLabel: strings.retryLabel
+    };
+  }
+
+  return {
+    isQuotaError: false,
+    isDailyQuota: false,
+    retryAfterSeconds: null,
+    message: strings.genericError,
+    waitHint: '',
+    retryLabel: strings.retryLabel
+  };
+}

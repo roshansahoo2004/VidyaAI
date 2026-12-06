@@ -30,6 +30,8 @@ export function AppProvider({ children }) {
   const [learningHistory, setLearningHistory] = useState(() => readStorage(STORAGE_KEYS.HISTORY, []));
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [pendingTutorPrompt, setPendingTutorPrompt] = useState('');
+  const [tutorChapterScope, setTutorChapterScope] = useState(null);
+  const [pendingQuizConfig, setPendingQuizConfig] = useState(null);
   const [systemStatus, setSystemStatus] = useState(null);
 
   useEffect(() => {
@@ -115,11 +117,57 @@ export function AppProvider({ children }) {
   const clearChat = useCallback(() => {
     setChatHistory([]);
     setSessionId(null);
+    setTutorChapterScope(null);
   }, []);
 
   const launchTutorWithPrompt = useCallback((promptText) => {
+    setTutorChapterScope(null);
     setPendingTutorPrompt(promptText);
     setCurrentPage('tutor');
+  }, []);
+
+  const launchTutorForChapter = useCallback(({
+    classLevel: targetClass,
+    subject: targetSubject,
+    chapter,
+    chapterNumber = null,
+    prompt = ''
+  }) => {
+    if (targetClass) setClassLevel(Number(targetClass));
+    if (targetSubject) setSubject(targetSubject);
+    setTutorChapterScope(
+      chapter
+        ? {
+            classLevel: Number(targetClass),
+            subject: targetSubject,
+            chapter,
+            chapterNumber: chapterNumber || null
+          }
+        : null
+    );
+    setPendingTutorPrompt(prompt || '');
+    setCurrentPage('tutor');
+  }, []);
+
+  const launchQuizForChapter = useCallback(({
+    classLevel: targetClass,
+    subject: targetSubject,
+    chapter,
+    chapterNumber = null,
+    topic = '',
+    quizMode = 'ncert'
+  }) => {
+    if (targetClass) setClassLevel(Number(targetClass));
+    if (targetSubject) setSubject(targetSubject);
+    setPendingQuizConfig({
+      classLevel: Number(targetClass),
+      subject: targetSubject,
+      chapter: chapter || '',
+      chapterNumber: chapterNumber || null,
+      topic: topic || '',
+      quizMode
+    });
+    setCurrentPage('quiz');
   }, []);
 
   const value = {
@@ -132,6 +180,8 @@ export function AppProvider({ children }) {
     learningHistory, setLearningHistory, recordHistoryEntry,
     sidebarOpen, setSidebarOpen,
     pendingTutorPrompt, setPendingTutorPrompt, launchTutorWithPrompt,
+    tutorChapterScope, setTutorChapterScope, launchTutorForChapter,
+    pendingQuizConfig, setPendingQuizConfig, launchQuizForChapter,
     systemStatus, refreshSystemStatus
   };
 

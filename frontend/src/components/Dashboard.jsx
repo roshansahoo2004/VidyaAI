@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import {
   BookOpen, Calculator, FlaskConical, Leaf, Languages,
-  Sparkles, GraduationCap, ArrowRight, Star, Bot, Send
+  Sparkles, GraduationCap, ArrowRight, Star, Bot, Send,
+  Database, ChevronDown, ChevronUp, CheckCircle2
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
-import { getTopics } from '../services/api';
+import { getTopics, getKnowledgeBaseStatus } from '../services/api';
 import {
   SUPPORTED_LANGUAGES,
   NATIVE_LANGUAGE_LABELS,
@@ -32,12 +33,33 @@ function Dashboard() {
   const [topics, setTopics] = useState([]);
   const [loading, setLoading] = useState(false);
   const [quickQuestion, setQuickQuestion] = useState('');
+  const [kbStatus, setKbStatus] = useState(null);
+  const [showKbBooks, setShowKbBooks] = useState(false);
 
   const ui = getUIStrings(language);
   const d = ui.dashboard;
   const localizedSubjectName = d.subjects[subject] || subject;
   const localizedClassText = d.classLabel(classLevel);
   const nativeLanguageLabel = NATIVE_LANGUAGE_LABELS[language] || language;
+  const activeKb = kbStatus || systemStatus?.knowledgeBase || null;
+
+  useEffect(() => {
+    let cancelled = false;
+    async function fetchKb() {
+      try {
+        const res = await getKnowledgeBaseStatus();
+        if (!cancelled && res.success && res.data) {
+          setKbStatus(res.data);
+        }
+      } catch {
+        // Ignore; systemStatus.knowledgeBase remains fallback
+      }
+    }
+    fetchKb();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     async function fetchTopics() {
@@ -306,6 +328,124 @@ function Dashboard() {
           </div>
         )}
       </div>
+
+      {/* NCERT Knowledge Base (RAG) */}
+      {d.knowledgeBase && (
+        <div className="card">
+          <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+            <div className="flex items-start gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center flex-shrink-0">
+                <Database size={18} />
+              </div>
+              <div>
+                <h3 className="font-display font-bold text-gray-800">{d.knowledgeBase.title}</h3>
+                <p className="text-xs text-gray-500">{d.knowledgeBase.subtitle}</p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {activeKb?.embeddingModel && (
+                <span className="text-[11px] bg-gray-100 text-gray-600 px-2.5 py-1 rounded-full font-mono">
+                  {activeKb.embeddingModel}
+                </span>
+              )}
+              <span
+                className={`text-xs px-3 py-1 rounded-full font-semibold inline-flex items-center gap-1.5 ${
+                  activeKb?.ragAvailable
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-amber-50 text-amber-700 border border-amber-200'
+                }`}
+              >
+                <CheckCircle2 size={13} />
+                {activeKb?.ragAvailable ? d.knowledgeBase.statusReady : d.knowledgeBase.statusNotReady}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-4">
+            <div className="bg-emerald-50/60 border border-emerald-100 rounded-xl p-3">
+              <p className="text-xs text-gray-500">{d.knowledgeBase.booksLabel}</p>
+              <p className="text-xl font-bold text-emerald-800 mt-0.5">{activeKb?.indexedBooks ?? 0}</p>
+            </div>
+            <div className="bg-blue-50/60 border border-blue-100 rounded-xl p-3">
+              <p className="text-xs text-gray-500">{d.knowledgeBase.docsLabel}</p>
+              <p className="text-xl font-bold text-blue-800 mt-0.5">{activeKb?.indexedDocuments ?? 0}</p>
+            </div>
+            <div className="bg-purple-50/60 border border-purple-100 rounded-xl p-3">
+              <p className="text-xs text-gray-500">{d.knowledgeBase.chunksLabel}</p>
+              <p className="text-xl font-bold text-purple-800 mt-0.5">{activeKb?.indexedChunks ?? 0}</p>
+            </div>
+            <div className="bg-orange-50/60 border border-orange-100 rounded-xl p-3">
+              <p className="text-xs text-gray-500">{d.knowledgeBase.classesLabel}</p>
+              <p className="text-sm font-bold text-orange-800 mt-1.5">
+                {Array.isArray(activeKb?.supportedClasses) && activeKb.supportedClasses.length > 0
+                  ? activeKb.supportedClasses.map((c) => d.classLabel(c)).join(', ')
+                  : '—'}
+              </p>
+            </div>
+            <div className="bg-teal-50/60 border border-teal-100 rounded-xl p-3 col-span-2 sm:col-span-1">
+              <p className="text-xs text-gray-500">{d.knowledgeBase.subjectsLabel}</p>
+              <p className="text-sm font-bold text-teal-800 mt-1.5">
+                {Array.isArray(activeKb?.availableSubjects) && activeKb.availableSubjects.length > 0
+                  ? activeKb.availableSubjects.map((s) => d.subjects[s] || s).join(', ')
+                  : '—'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
+            <p className="flex-1 min-w-[220px]">{d.knowledgeBase.coverageNote}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCurrentPage('explorer')}
+                className="inline-flex items-center gap-1.5 font-semibold text-primary-700 hover:text-primary-800 bg-primary-50 hover:bg-primary-100 px-3 py-1.5 rounded-xl transition-colors"
+              >
+                <BookOpen size={14} />
+                <span>{d.knowledgeBase.openExplorerBtn || 'Explore Chapters'}</span>
+              </button>
+              {Array.isArray(activeKb?.books) && activeKb.books.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowKbBooks((prev) => !prev)}
+                  className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-xl transition-colors"
+                >
+                  <span>{showKbBooks ? d.knowledgeBase.hideBooks : d.knowledgeBase.showBooks}</span>
+                  {showKbBooks ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {showKbBooks && Array.isArray(activeKb?.books) && (
+            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2 pt-3 border-t border-gray-100">
+              {activeKb.books.map((bk, idx) => (
+                <button
+                  type="button"
+                  key={`${bk.classLevel}-${bk.subject}-${idx}`}
+                  onClick={() => {
+                    setClassLevel(bk.classLevel);
+                    setSubject(bk.subject);
+                    setCurrentPage('explorer');
+                  }}
+                  className="bg-gray-50 hover:bg-primary-50/50 border border-gray-100 hover:border-primary-200 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs text-left transition-colors"
+                >
+                  <div className="min-w-0">
+                    <p className="font-semibold text-gray-800 truncate">{bk.book}</p>
+                    <p className="text-gray-500">
+                      {d.classLabel(bk.classLevel)} · {d.subjects[bk.subject] || bk.subject}
+                    </p>
+                  </div>
+                  <div className="text-right flex-shrink-0 text-[11px] text-gray-500">
+                    <div>{bk.chapterCount} {d.knowledgeBase.chaptersWord}</div>
+                    <div>{bk.chunksCreated} {d.knowledgeBase.chunksWord}</div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

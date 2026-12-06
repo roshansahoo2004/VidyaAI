@@ -1,8 +1,14 @@
 import React, { useState, useEffect } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
 import { CheckCircle2, XCircle, Award, Volume2, VolumeX, AlertCircle, Loader2 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { evaluateAnswer, sarvamTextToSpeech } from '../services/api';
+import { normalizeMathAndMarkdown, mathTextToSpeech } from '../utils/mathTextUtils';
 import { speak, stopSpeaking, playBase64Audio, isSpeechSynthesisSupported } from '../utils/speechUtils';
+
+const REHYPE_KATEX_OPTIONS = { strict: false, throwOnError: false, trust: false };
 
 export default function QuizCard({ questions, language, isDemo, onQuizComplete }) {
   const { systemStatus } = useApp();
@@ -85,10 +91,11 @@ export default function QuizCard({ questions, language, isDemo, onQuizComplete }
     }
 
     setVoiceError('');
+    const spokenQuestion = mathTextToSpeech(q.question, language);
     if (systemStatus?.sarvam?.connected) {
       setLoadingIdx(qIndex);
       try {
-        const res = await sarvamTextToSpeech(q.question, language);
+        const res = await sarvamTextToSpeech(spokenQuestion, language);
         setLoadingIdx(null);
         if (res.success && res.data?.audioBase64) {
           const playRes = playBase64Audio(res.data.audioBase64, res.data.mimeType, {
@@ -106,7 +113,7 @@ export default function QuizCard({ questions, language, isDemo, onQuizComplete }
       } catch {
         setLoadingIdx(null);
         if (isSpeechSynthesisSupported()) {
-          speakBrowserQuestion(qIndex, q.question);
+          speakBrowserQuestion(qIndex, spokenQuestion);
           return;
         }
         setVoiceError('Could not synthesize quiz question audio.');
@@ -114,7 +121,7 @@ export default function QuizCard({ questions, language, isDemo, onQuizComplete }
       }
     }
 
-    speakBrowserQuestion(qIndex, q.question);
+    speakBrowserQuestion(qIndex, spokenQuestion);
   };
 
   return (
@@ -144,7 +151,11 @@ export default function QuizCard({ questions, language, isDemo, onQuizComplete }
               <span className="bg-primary-100 text-primary-700 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0">
                 {qIndex + 1}
               </span>
-              <p className="text-sm font-medium text-gray-700">{q.question}</p>
+              <div className="text-sm font-medium text-gray-700 vidya-markdown break-words [&>p]:m-0">
+                <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[[rehypeKatex, REHYPE_KATEX_OPTIONS]]} skipHtml={true}>
+                  {normalizeMathAndMarkdown(q.question)}
+                </ReactMarkdown>
+              </div>
             </div>
             <button
               type="button"
@@ -196,7 +207,11 @@ export default function QuizCard({ questions, language, isDemo, onQuizComplete }
                     <span className="w-5 h-5 rounded-full border flex items-center justify-center text-xs flex-shrink-0">
                       {String.fromCharCode(65 + oIndex)}
                     </span>
-                    <span className="flex-1">{option}</span>
+                    <span className="flex-1 vidya-markdown break-words [&>p]:m-0">
+                      <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[[rehypeKatex, REHYPE_KATEX_OPTIONS]]} skipHtml={true}>
+                        {normalizeMathAndMarkdown(option)}
+                      </ReactMarkdown>
+                    </span>
                     {isCorrectOption && <CheckCircle2 size={16} className="ml-auto text-green-600 flex-shrink-0" />}
                     {isWrongSelected && <XCircle size={16} className="ml-auto text-red-500 flex-shrink-0" />}
                   </span>
