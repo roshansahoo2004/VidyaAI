@@ -39,10 +39,18 @@ Subject to NCERT textbook usage permissions for your academic project:
    - `RAG_INDEX_PATH=/etc/secrets/index.json`
    - `RAG_VECTORS_PATH=/etc/secrets/vectors.f32`
 
-### Option B: Private Authenticated Runtime Hydration (`RAG_INDEX_URL` / `RAG_VECTORS_URL`)
-If hosting the two private artifacts in private storage (e.g., private GitHub Release asset with fine-grained read token, private Cloudflare R2, or private S3/Supabase bucket):
-1. Set `RAG_INDEX_URL`, `RAG_VECTORS_URL`, and optional `RAG_FETCH_TOKEN` in Render Environment Variables.
-2. On startup (`hydrateRemoteIndexIfNeeded()` in [backend/src/services/ragService.js](backend/src/services/ragService.js)), if local files are missing, the backend downloads and validates byte integrity before loading the index.
+### Option B: Supabase Private Storage or Authenticated Private URL (`RAG_INDEX_URL` / `RAG_VECTORS_URL`)
+If hosting the two private artifacts in a private Supabase Storage bucket (e.g., `vidyaai-rag`) or another private authenticated store:
+1. Upload `index.json` and `vectors.f32` to your private Supabase Storage bucket (`vidyaai-rag` with public access disabled).
+2. Set these Render Environment Variables:
+   - `SUPABASE_URL` = `https://<project-ref>.supabase.co` *(or `RAG_TRUSTED_HOST=<project-ref>.supabase.co`)*
+   - `RAG_INDEX_URL` = `https://<project-ref>.supabase.co/storage/v1/object/authenticated/vidyaai-rag/index.json` *(or relative path `/storage/v1/object/authenticated/vidyaai-rag/index.json` when `SUPABASE_URL` is set)*
+   - `RAG_VECTORS_URL` = `https://<project-ref>.supabase.co/storage/v1/object/authenticated/vidyaai-rag/vectors.f32`
+   - `RAG_FETCH_TOKEN` = `sb_secret_...` *(Supabase secret keys are sent automatically via the `apikey` HTTP header, not `Authorization: Bearer`; generic non-`sb_secret_` Bearer tokens remain supported via `Authorization: Bearer`)*
+3. Security controls enforced by `hydrateRemoteIndexIfNeeded()` in [backend/src/services/ragService.js](backend/src/services/ragService.js):
+   - Secret-bearing requests require `https://` and reject untrusted hostnames outside the configured trusted Supabase HTTPS host.
+   - Fetches use `redirect: 'manual'` and reject unsafe/unexpected `3xx` redirects so secret headers are never leaked across redirects.
+   - Binary vector buffer lengths are verified against `chunks.length * dimensions * 4` bytes before writing to disk, and `sb_secret_` tokens are redacted from all logs/errors.
 
 ### Option C: Public General AI Mode (Zero Textbook Index Hosted)
 If you want the public cloud demo to avoid redistributing or hosting textbook excerpts at all:
@@ -76,7 +84,7 @@ If you want the public cloud demo to avoid redistributing or hosting textbook ex
    - `SARVAM_STT_MODEL` = `saaras:v4`
    - `SARVAM_TRANSLATE_MODEL` = `mayura:v1`
    - `CORS_ORIGIN` = `http://localhost:5173,https://<your-vercel-domain>.vercel.app` *(set exact Vercel URL once created)*
-   - Optional RAG vars: `RAG_ENABLED=true`, plus either Option A (`RAG_INDEX_PATH`, `RAG_VECTORS_PATH`) or Option B (`RAG_INDEX_URL`, `RAG_VECTORS_URL`, `RAG_FETCH_TOKEN`).
+   - Optional RAG vars: `RAG_ENABLED=true`, plus either Option A (`RAG_INDEX_PATH`, `RAG_VECTORS_PATH`) or Option B (`SUPABASE_URL`/`RAG_TRUSTED_HOST`, `RAG_INDEX_URL`, `RAG_VECTORS_URL`, `RAG_FETCH_TOKEN`).
 4. Verify backend live URL health endpoint: `https://<your-render-service>.onrender.com/health`.
 
 ### Step 2: Deploy Frontend on Vercel (Hobby Free Tier)

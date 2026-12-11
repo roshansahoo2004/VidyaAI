@@ -115,34 +115,140 @@ class RagService {
     }
   }
 
+  resolveTrustedHttpsHost(env = process.env) {
+    const rawTrusted = (env.RAG_TRUSTED_HOST || env.SUPABASE_URL || '').trim();
+    if (!rawTrusted) return null;
+
+    const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(rawTrusted);
+    const candidate = hasScheme ? rawTrusted : `https://${rawTrusted}`;
+    let parsed;
+    try {
+      parsed = new URL(candidate);
+    } catch {
+      throw new Error('Invalid RAG_TRUSTED_HOST or SUPABASE_URL configuration.');
+    }
+    if (parsed.protocol !== 'https:') {
+      throw new Error('Trusted host configuration must use HTTPS.');
+    }
+    return parsed.hostname.toLowerCase();
+  }
+
+  resolveValidatedRemoteUrl(rawUrl, { trustedHost = null, hasSecret = false, isSupabaseSecret = false, baseOrigin = null } = {}) {
+    const trimmed = String(rawUrl || '').trim();
+    if (!trimmed) {
+      throw new Error('Remote RAG index URL is empty.');
+    }
+
+    let parsed;
+    try {
+      parsed = trimmed.startsWith('/') && baseOrigin
+        ? new URL(trimmed, baseOrigin)
+        : new URL(trimmed);
+    } catch {
+      throw new Error('Invalid remote RAG index URL.');
+    }
+
+    if (hasSecret && parsed.protocol !== 'https:') {
+      throw new Error('Secret-bearing RAG index requests require an HTTPS URL.');
+    }
+
+    const hostname = parsed.hostname.toLowerCase();
+    if (hasSecret && trustedHost && hostname !== trustedHost) {
+      throw new Error(`Untrusted host "${hostname}" rejected for secret-bearing RAG request.`);
+    }
+
+    if (isSupabaseSecret && !trustedHost) {
+      const isSupabaseDomain = /^[a-z0-9-]+\.supabase\.(co|in)$/i.test(hostname);
+      if (!isSupabaseDomain) {
+        throw new Error(`Supabase secret keys require a trusted HTTPS Supabase hostname (set SUPABASE_URL or RAG_TRUSTED_HOST).`);
+      }
+    }
+
+    return parsed.toString();
+  }
+
+  buildRemoteFetchHeaders(token = '') {
+    const cleanToken = String(token || '').trim();
+    if (!cleanToken) return {};
+    // Supabase new sb_secret_ keys authenticate via the `apikey` header rather than Authorization: Bearer
+    if (/^sb_secret_/i.test(cleanToken)) {
+      return { apikey: cleanToken };
+    }
+    return { Authorization: `Bearer ${cleanToken}` };
+  }
+
+  async fetchPrivateArtifact(url, { headers = {}, hasSecret = false, fetchImpl = fetch } = {}) {
+    const res = await fetchImpl(url, {
+      headers,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(45000)
+    });
+
+    const isRedirectStatus = res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400);
+    if (isRedirectStatus) {
+      const location = res.headers?.get?.('location') || '';
+      if (hasSecret) {
+        throw new Error('Unsafe redirect rejected for secret-bearing RAG index download.');
+      }
+      if (!location || !/^https:\/\//i.test(location)) {
+        throw new Error('Unsafe non-HTTPS redirect rejected for RAG index download.');
+      }
+      throw new Error('Redirect rejected during RAG index download.');
+    }
+
+    return res;
+  }
+
   /**
    * Optional private runtime hydration for stateless cloud hosts (e.g., Render free tier)
-   * where textbook archives and vector files are kept out of public Git.
+   * supporting Supabase authenticated Storage (sb_secret_ via apikey header) or generic Bearer auth.
    */
-  async hydrateRemoteIndexIfNeeded() {
-    if (String(process.env.RAG_ENABLED || '').toLowerCase() === 'false') {
+  async hydrateRemoteIndexIfNeeded(options = {}) {
+    const env = options.env || process.env;
+    const fetchImpl = options.fetchImpl || fetch;
+
+    if (String(env.RAG_ENABLED || '').toLowerCase() === 'false') {
       return { hydrated: false, reason: 'rag_disabled' };
     }
-    if (this.vectorStore.hasPersistedIndex()) {
+    if (!options.force && this.vectorStore.hasPersistedIndex()) {
       return { hydrated: false, reason: 'already_present' };
     }
-    const indexUrl = (process.env.RAG_INDEX_URL || '').trim();
-    const vectorsUrl = (process.env.RAG_VECTORS_URL || '').trim();
-    if (!indexUrl || !vectorsUrl) {
+    const rawIndexUrl = (env.RAG_INDEX_URL || '').trim();
+    const rawVectorsUrl = (env.RAG_VECTORS_URL || '').trim();
+    if (!rawIndexUrl || !rawVectorsUrl) {
       return { hydrated: false, reason: 'remote_urls_not_configured' };
     }
 
-    const headers = {};
-    const token = (process.env.RAG_FETCH_TOKEN || '').trim();
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
+    const token = (env.RAG_FETCH_TOKEN || '').trim();
+    const hasSecret = Boolean(token);
+    const isSupabaseSecret = /^sb_secret_/i.test(token);
 
     try {
+      const trustedHost = this.resolveTrustedHttpsHost(env);
+      const baseOrigin = trustedHost ? `https://${trustedHost}` : null;
+      const indexUrl = this.resolveValidatedRemoteUrl(rawIndexUrl, {
+        trustedHost,
+        hasSecret,
+        isSupabaseSecret,
+        baseOrigin
+      });
+      const vectorsUrl = this.resolveValidatedRemoteUrl(rawVectorsUrl, {
+        trustedHost,
+        hasSecret,
+        isSupabaseSecret,
+        baseOrigin
+      });
+
+      if (isSupabaseSecret && new URL(indexUrl).hostname.toLowerCase() !== new URL(vectorsUrl).hostname.toLowerCase()) {
+        throw new Error('Supabase index and vectors URLs must share the same trusted HTTPS hostname.');
+      }
+
+      const headers = this.buildRemoteFetchHeaders(token);
+
       fs.mkdirSync(VECTOR_STORE_DIR, { recursive: true });
       const [idxRes, vecRes] = await Promise.all([
-        fetch(indexUrl, { headers, signal: AbortSignal.timeout(45000) }),
-        fetch(vectorsUrl, { headers, signal: AbortSignal.timeout(45000) })
+        this.fetchPrivateArtifact(indexUrl, { headers, hasSecret, fetchImpl }),
+        this.fetchPrivateArtifact(vectorsUrl, { headers, hasSecret, fetchImpl })
       ]);
 
       if (!idxRes.ok || !vecRes.ok) {
@@ -167,7 +273,11 @@ class RagService {
       console.log(`[RagService] Hydrated remote vector index: ${chunksLen} chunks loaded=${ok}`);
       return { hydrated: ok, chunks: chunksLen };
     } catch (err) {
-      const safeErr = token ? String(err.message || '').split(token).join('[REDACTED]') : err.message;
+      let safeErr = String(err?.message || 'Remote index hydration error');
+      if (token) {
+        safeErr = safeErr.split(token).join('[REDACTED]');
+      }
+      safeErr = safeErr.replace(/sb_secret_[A-Za-z0-9_-]+/g, '[REDACTED]');
       this.initError = safeErr;
       console.warn('[RagService] Remote index hydration skipped:', safeErr);
       return { hydrated: false, reason: safeErr };
