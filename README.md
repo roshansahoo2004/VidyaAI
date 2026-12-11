@@ -1,5 +1,7 @@
 # AI-Powered Vernacular Pedagogy and Real-Time Translation Tool for Mother Tongue-Based Primary Education (VidyaAI)
 
+> **Live Demo**: **[https://vidya-ai-six.vercel.app](https://vidya-ai-six.vercel.app)** · **Backend Health**: [vidyaai-backend-xyx7.onrender.com/health](https://vidyaai-backend-xyx7.onrender.com/health) · **GitHub**: [roshansahoo2004/VidyaAI](https://github.com/roshansahoo2004/VidyaAI)
+
 VidyaAI is a full-stack educational web application designed to help primary school students (**Class 1 to Class 5**) understand foundational concepts in **Mathematics, Science, English, and EVS** in their mother tongue (**English, Hindi, Punjabi, Odia, Bengali, Tamil, Telugu, and Marathi**), grounded in **official NCERT Classes 1–5 English & Mathematics and Classes 3–5 EVS (*Our Wondrous World — The World Around Us*) textbooks** via a local Retrieval-Augmented Generation (RAG) pipeline.
 
 ---
@@ -43,6 +45,38 @@ VidyaAI is a full-stack educational web application designed to help primary sch
 - **Primary LLM**: Groq OpenAI-compatible API (`https://api.groq.com/openai/v1`, `openai/gpt-oss-120b`)
 - **Indian Speech & Translation**: Sarvam AI (`https://api.sarvam.ai`: `mayura:v1`, `bulbul:v3`, `saaras:v4`, `/text-lid`)
 - **RAG & Embeddings**: `adm-zip`, `pdfjs-dist` (`legacy/build/pdf.mjs`), `@huggingface/transformers` (`Xenova/all-MiniLM-L6-v2`, 384d), local disk vector store (`index.json` + `vectors.f32`)
+
+---
+
+## Architecture & RAG Workflow Diagrams
+
+### System Architecture
+
+```mermaid
+flowchart LR
+  User["Student Browser (Desktop / Mobile)"] -->|"HTTPS (VITE_API_BASE_URL)"| Vercel["Vercel Frontend (React 18 + Vite 6 + KaTeX)"]
+  Vercel -->|"REST + SSE + CORS_ORIGIN"| Render["Render Backend (Express.js on 0.0.0.0:$PORT)"]
+  Render -->|"LLM Synthesis (GROQ_API_KEY)"| Groq["Groq LLM API (openai/gpt-oss-120b)"]
+  Render -->|"Translation / LID / STT / TTS (SARVAM_API_KEY)"| Sarvam["Sarvam AI API"]
+  Render <-->|"Local Cosine Search (144 MB RSS)"| VectorStore["MiniLM q8 + Float32 Vector Store (2,026 vectors)"]
+  Supabase["Supabase Private Storage (vidyaai-rag)"] -->|"Startup Hydration (apikey: sb_secret_)"| VectorStore
+```
+
+### RAG & Multilingual Teaching Workflow
+
+```mermaid
+flowchart TD
+  Q["Student Question / Chapter Focus"] --> I["Intent & Topic-Switch Detection"]
+  I --> G{"NCERT Coverage & Scope Gate"}
+  G -->|"Class 1-2 Science / EVS or Greeting"| GenAI["General AI Prompt (No Fake Citations)"]
+  G -->|"Class 1-5 Math/English or Class 3-5 EVS/Science"| Trans["Query Translation (Sarvam AI + Glossary + Groq)"]
+  Trans --> Emb["Local Embedding (Xenova/all-MiniLM-L6-v2, 384d)"]
+  Emb --> Search["Cosine Search (Class/Subject/Chapter + Science Filter)"]
+  Search -->|"Chunks Found"| Aug["Prompt Augmentation + Verified Citations"]
+  Search -->|"No Relevant Match"| GenAI
+  Aug --> LLM["Groq LLM Multilingual Response + KaTeX"]
+  GenAI --> LLM
+```
 
 ---
 
@@ -182,13 +216,12 @@ Open `http://localhost:5173` in Chrome or Microsoft Edge.
 
 ---
 
-## Cloud Deployment (Vercel + Render Free Tier)
+## Cloud Deployment (Vercel + Render Free Tier + Supabase Storage)
 
-VidyaAI is ready for zero-cost cloud deployment targeting **Vercel** (frontend) and **Render** (backend), while keeping API keys, downloaded NCERT archives, and private vector indexes out of GitHub:
-
-- **Deployment Files**: [render.yaml](render.yaml), [frontend/vercel.json](frontend/vercel.json), [backend/.node-version](backend/.node-version), [frontend/.env.example](frontend/.env.example), and complete instructions in [DEPLOYMENT.md](DEPLOYMENT.md).
-- **Backend (Render Free)**: `rootDir: backend`, `buildCommand: npm install`, `startCommand: npm start`, binds `0.0.0.0:$PORT`, trusts reverse-proxy headers for rate limiting, enforces env-driven `CORS_ORIGIN`, and optionally hydrates private RAG index files (`RAG_INDEX_PATH`/`RAG_VECTORS_PATH` or `RAG_INDEX_URL`/`RAG_VECTORS_URL`) with graceful General AI fallback if unmounted.
-- **Frontend (Vercel Free)**: `rootDir: frontend`, `buildCommand: npm run build`, `outputDirectory: dist`, routes all REST + SSE (`/api/quiz/generate-stream`) requests through `VITE_API_BASE_URL` (falling back to `/api` Vite proxy locally).
+VidyaAI is deployed on zero-cost cloud tiers with strict secret isolation:
+- **Frontend (Vercel)**: [https://vidya-ai-six.vercel.app](https://vidya-ai-six.vercel.app) (`rootDir: frontend`, `npm run build` → `dist/`)
+- **Backend (Render Free)**: [https://vidyaai-backend-xyx7.onrender.com](https://vidyaai-backend-xyx7.onrender.com) (`rootDir: backend`, `npm install`, `npm start`, `0.0.0.0:$PORT`, `CORS_ORIGIN` restricted to Vercel + localhost dev)
+- **Private RAG Index (Supabase Storage)**: Private bucket `vidyaai-rag` hydrated securely at startup via `RAG_INDEX_URL`, `RAG_VECTORS_URL`, `SUPABASE_URL`, and `RAG_FETCH_TOKEN` (`sb_secret_...` sent exclusively via the `apikey` HTTP header with redirect rejection), keeping copyrighted PDFs and vector binaries out of public GitHub. See [DEPLOYMENT.md](DEPLOYMENT.md) for step-by-step setup.
 
 ---
 
@@ -254,12 +287,24 @@ From the cumulative vector index & ingestion runs (`backend/src/data/vectorStore
 ## Limitations & Future Improvements
 
 ### Current Limitations
+- **Render Free-Tier Cold Starts & Ephemeral Disk**: Render Free Web Services sleep after ~15 minutes of inactivity (~30–50s wakeup on the first request), and ephemeral container restarts clear in-memory `sessionId` histories and chapter summary caches.
+- **API Credentials, Free-Tier Quotas & Public Endpoint Exposure**: Live Groq synthesis and Sarvam STT/TTS/Translation depend on valid backend keys and active provider quotas. While `/api/` applies a `60 req/min` IP rate limit (`express-rate-limit`), unauthenticated public LLM/speech endpoints do not have per-user login or stricter per-route token budgets yet.
 - **Subject & Grade Scope of Knowledge Base**: Indexed NCERT archives cover **Classes 1–5 English & Mathematics** and **Classes 3–5 EVS (*Our Wondrous World — The World Around Us*)**, with Classes 3–5 `Science` grounded via scientific passage filtering on that integrated EVS book. `Classes 1–2 Science` and `Classes 1–2 EVS` operate intentionally in General AI mode without NCERT citations until official textbooks are added.
 - **Image-Heavy Pages without OCR**: `40` picture-reading / illustration pages across chapter PDFs (`35` Math/English + `5` EVS) had minimal or no embedded selectable text and were excluded rather than OCR'd.
-- **API Credentials & Free-Tier Quotas**: Live Groq synthesis and Sarvam STT/TTS/Translation depend on valid backend `.env` keys and active quota; burst free-tier Groq rate limits are mitigated with fallback models and automatic retry backoff, while missing keys fall back to Demo Mode / Web Speech API.
-- **In-memory Chat Sessions & Caches**: Session histories (`sessionId`) and generated chapter summary caches reside in backend RAM and reset on server restart (whereas vector embeddings persist on disk and student history persists in browser `localStorage`).
 
 ### Future Improvements
-- Add official Classes 1–2 EVS/language enrichment or supplementary activity sheets if introduced.
+- Add stricter per-route rate limits or lightweight request tokens on `/api/chat`, `/api/quiz/*`, and `/api/tts` to harden against quota abuse.
 - Add optional OCR preprocessing for illustrated/picture-story textbook pages.
 - Stream Sarvam TTS audio over WebSockets and persist student sessions in SQLite/PostgreSQL.
+
+---
+
+## Official Technology References
+
+- **Groq API**: [https://console.groq.com/docs](https://console.groq.com/docs)
+- **Sarvam AI Platform**: [https://docs.sarvam.ai](https://docs.sarvam.ai)
+- **Transformers.js & `Xenova/all-MiniLM-L6-v2`**: [https://huggingface.co/docs/transformers.js](https://huggingface.co/docs/transformers.js) · [https://huggingface.co/Xenova/all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2)
+- **Supabase Storage**: [https://supabase.com/docs/guides/storage](https://supabase.com/docs/guides/storage)
+- **Vercel & Render Docs**: [https://vercel.com/docs](https://vercel.com/docs) · [https://render.com/docs](https://render.com/docs)
+- **React, Vite, Tailwind CSS & KaTeX**: [https://react.dev](https://react.dev) · [https://vite.dev](https://vite.dev) · [https://tailwindcss.com](https://tailwindcss.com) · [https://katex.org](https://katex.org)
+- **NCERT Official Textbooks**: [https://ncert.nic.in/textbook.php](https://ncert.nic.in/textbook.php)

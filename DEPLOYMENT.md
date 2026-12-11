@@ -2,6 +2,9 @@
 
 This guide configures **VidyaAI** (`https://github.com/roshansahoo2004/VidyaAI`) for zero-cost cloud hosting while keeping API keys, copyrighted NCERT archives, and private vector indexes out of the public GitHub repository.
 
+- **Live Frontend (Vercel)**: [https://vidya-ai-six.vercel.app](https://vidya-ai-six.vercel.app)
+- **Live Backend (Render)**: [https://vidyaai-backend-xyx7.onrender.com](https://vidyaai-backend-xyx7.onrender.com) (`/health`, `/api/knowledge-base/status`)
+
 ---
 
 ## 1. Architecture Overview
@@ -83,9 +86,9 @@ If you want the public cloud demo to avoid redistributing or hosting textbook ex
    - `SARVAM_TTS_MODEL` = `bulbul:v3`
    - `SARVAM_STT_MODEL` = `saaras:v4`
    - `SARVAM_TRANSLATE_MODEL` = `mayura:v1`
-   - `CORS_ORIGIN` = `http://localhost:5173,https://<your-vercel-domain>.vercel.app` *(set exact Vercel URL once created)*
+   - `CORS_ORIGIN` = `http://localhost:5173,https://vidya-ai-six.vercel.app` *(exact deployed Vercel origin)*
    - Optional RAG vars: `RAG_ENABLED=true`, plus either Option A (`RAG_INDEX_PATH`, `RAG_VECTORS_PATH`) or Option B (`SUPABASE_URL`/`RAG_TRUSTED_HOST`, `RAG_INDEX_URL`, `RAG_VECTORS_URL`, `RAG_FETCH_TOKEN`).
-4. Verify backend live URL health endpoint: `https://<your-render-service>.onrender.com/health`.
+4. Verify backend live URL health endpoint: `https://vidyaai-backend-xyx7.onrender.com/health`.
 
 ### Step 2: Deploy Frontend on Vercel (Hobby Free Tier)
 1. In **Vercel** → **Add New Project** → import `roshansahoo2004/VidyaAI`:
@@ -94,8 +97,8 @@ If you want the public cloud demo to avoid redistributing or hosting textbook ex
    - **Build Command**: `npm run build`
    - **Output Directory**: `dist`
 2. Add Frontend **Environment Variables** in Vercel (**never add Groq or Sarvam keys here**):
-   - `VITE_API_BASE_URL` = `https://<your-render-service>.onrender.com`
-3. Deploy and copy your assigned `https://*.vercel.app` domain back into Render's `CORS_ORIGIN` variable, then trigger a Render redeploy/restart.
+   - `VITE_API_BASE_URL` = `https://vidyaai-backend-xyx7.onrender.com`
+3. Deploy and verify `https://vidya-ai-six.vercel.app` loads cleanly.
 
 ---
 
