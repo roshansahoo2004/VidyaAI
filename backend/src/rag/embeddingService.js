@@ -3,7 +3,9 @@ const path = require('path');
 
 const MODEL_ID = 'Xenova/all-MiniLM-L6-v2';
 const EMBEDDING_DIM = 384;
-const CACHE_DIR = path.join(__dirname, '../../.cache/huggingface');
+const CACHE_DIR = process.env.HF_CACHE_DIR
+  ? path.resolve(process.env.HF_CACHE_DIR)
+  : path.join(__dirname, '../../.cache/huggingface');
 
 let pipelinePromise = null;
 let loadedFlag = false;
@@ -18,6 +20,12 @@ async function initPipeline() {
   fs.mkdirSync(CACHE_DIR, { recursive: true });
   const { pipeline, env } = await import('@huggingface/transformers');
   env.cacheDir = CACHE_DIR;
+  if (process.env.ORT_NUM_THREADS || process.env.RENDER) {
+    const threads = Math.max(1, Number(process.env.ORT_NUM_THREADS) || 1);
+    if (env.backends?.onnx?.wasm) {
+      env.backends.onnx.wasm.numThreads = threads;
+    }
+  }
 
   const preferLocal = hasLocalCachedModel();
   try {

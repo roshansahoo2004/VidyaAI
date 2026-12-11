@@ -1,0 +1,42 @@
+services:
+  - type: web
+    name: vidyaai-backend
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.14.0
+      - key: HOST
+        value: 0.0.0.0
+      - key: RENDER
+        value: "true"
+      - key: ORT_NUM_THREADS
+        value: "1"
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: SARVAM_TTS_SPEAKER
+        value: shubh
+      - key: SARVAM_TTS_MODEL
+        value: bulbul:v3
+      - key: SARVAM_STT_MODEL
+        value: saaras:v4
+      - key: SARVAM_TRANSLATE_MODEL
+        value: mayura:v1
+      - key: RAG_ENABLED
+        value: "true"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: RAG_INDEX_URL
+        sync: false
+      - key: RAG_VECTORS_URL
+        sync: false
+      - key: RAG_FETCH_TOKEN
+        sync: false

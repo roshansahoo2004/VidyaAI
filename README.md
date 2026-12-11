@@ -55,6 +55,8 @@ CSE473 project/
 │   ├── .env.example                   # Environment variable template (placeholders only)
 │   ├── package.json                   # Includes "ingest": "node src/rag/ingest.js"
 │   └── src/
+│       ├── config/
+│       │   └── cors.js                # Env-driven CORS policy & local dev preservation
 │       ├── routes/api.js              # All /api/* endpoints (chat, quiz, explorer, Sarvam, status)
 │       ├── controllers/teachingController.js
 │       ├── middleware/validation.js   # Request validation across teaching, chapter insights, quiz, translation, TTS
@@ -111,6 +113,8 @@ CSE473 project/
 │           ├── PracticeQuiz.jsx       # Adaptive NCERT + AI Practice Quiz module
 │           ├── LearningHistory.jsx
 │           └── Settings.jsx
+├── render.yaml                        # Render free-tier backend Blueprint
+├── DEPLOYMENT.md                      # Step-by-step Vercel + Render free deployment guide
 ├── PROJECT_REPORT.md
 └── README.md
 ```
@@ -120,7 +124,7 @@ CSE473 project/
 ## Installation & Setup
 
 ### Prerequisites
-- Node.js 18+ (tested on Node v24.13.0)
+- Node.js >=22.13.0 (tested on Node v24.13.0; `22.14.0` pinned for Render Linux builds)
 - npm
 
 ### 1. Install Backend Dependencies
@@ -175,6 +179,16 @@ cd frontend
 npm run dev
 ```
 Open `http://localhost:5173` in Chrome or Microsoft Edge.
+
+---
+
+## Cloud Deployment (Vercel + Render Free Tier)
+
+VidyaAI is ready for zero-cost cloud deployment targeting **Vercel** (frontend) and **Render** (backend), while keeping API keys, downloaded NCERT archives, and private vector indexes out of GitHub:
+
+- **Deployment Files**: [render.yaml](render.yaml), [frontend/vercel.json](frontend/vercel.json), [backend/.node-version](backend/.node-version), [frontend/.env.example](frontend/.env.example), and complete instructions in [DEPLOYMENT.md](DEPLOYMENT.md).
+- **Backend (Render Free)**: `rootDir: backend`, `buildCommand: npm install`, `startCommand: npm start`, binds `0.0.0.0:$PORT`, trusts reverse-proxy headers for rate limiting, enforces env-driven `CORS_ORIGIN`, and optionally hydrates private RAG index files (`RAG_INDEX_PATH`/`RAG_VECTORS_PATH` or `RAG_INDEX_URL`/`RAG_VECTORS_URL`) with graceful General AI fallback if unmounted.
+- **Frontend (Vercel Free)**: `rootDir: frontend`, `buildCommand: npm run build`, `outputDirectory: dist`, routes all REST + SSE (`/api/quiz/generate-stream`) requests through `VITE_API_BASE_URL` (falling back to `/api` Vite proxy locally).
 
 ---
 

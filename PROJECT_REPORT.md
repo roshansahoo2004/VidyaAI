@@ -150,3 +150,13 @@ All verification checks ran after final backend/frontend edits:
 - **Image-Only Pages**: `40` picture-reading/illustrated PDF pages with `<15` extractable characters (`35` Math/English + `5` EVS) were logged honestly as unreadable/sparse rather than guessed via OCR.
 - **First-Time Model Download**: First execution of `npm run ingest` downloads `Xenova/all-MiniLM-L6-v2` into `backend/.cache/huggingface/`; subsequent startups and inference run offline locally.
 - **Future Enhancements**: Add optional OCR support for image-heavy activity sheets, WebSocket streaming TTS, and SQLite/PostgreSQL persistence for chat sessions and chapter insight caches.
+
+---
+
+## 8. Free Cloud Deployment Architecture (Vercel + Render)
+
+VidyaAI separates frontend static delivery from stateful/secret backend orchestration for zero-cost cloud hosting:
+
+- **Frontend (`frontend/vercel.json`, `frontend/.env.example`)**: Built with `npm run build` into `dist/` and routed with SPA rewrites to `/index.html`. `frontend/src/services/api.js` resolves `VITE_API_BASE_URL` cleanly for both Axios REST requests and SSE streaming (`POST /api/quiz/generate-stream`), while defaulting to `/api` (Vite dev proxy) locally.
+- **Backend (`render.yaml`, `backend/.node-version`, `backend/server.js`, `backend/src/config/cors.js`)**: Configured for Node `>=22.13.0` (`22.14.0` pinned for `pdfjs-dist@6.5.438` and Linux `onnxruntime-node@1.30.0`), binds `0.0.0.0:$PORT`, enables `trust proxy` for `express-rate-limit`, and enforces dynamic `CORS_ORIGIN` alongside local development origins. `GROQ_API_KEY` and `SARVAM_API_KEY` remain strictly backend-only.
+- **Memory Feasibility & Private RAG Index Strategy**: Measured runtime footprint for `Express` + `2,026` 384d vectors + quantized `Xenova/all-MiniLM-L6-v2` (`q8`) is **`144.0–144.1 MB` RSS** (`29.1–29.3 MB` heapUsed), fitting within Render's `512 MB` free tier (~`368 MB` headroom). To comply with GitHub security and textbook permissions, copyrighted archives and `vectorStore/` stay excluded from Git and can be supplied privately via Render Secret Files (`RAG_INDEX_PATH`, `RAG_VECTORS_PATH`) or authenticated private URLs (`RAG_INDEX_URL`, `RAG_VECTORS_URL`, `RAG_FETCH_TOKEN`), falling back cleanly to General AI mode if absent.

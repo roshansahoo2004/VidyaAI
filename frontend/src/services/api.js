@@ -1,10 +1,18 @@
 import axios from 'axios';
 
-const API_BASE = '/api';
+export function resolveApiBaseUrl(rawUrl = import.meta.env?.VITE_API_BASE_URL) {
+  const trimmed = String(rawUrl || '').trim().replace(/\/+$/, '');
+  if (!trimmed) {
+    return '/api';
+  }
+  return /\/api$/i.test(trimmed) ? trimmed : `${trimmed}/api`;
+}
+
+export const API_BASE = resolveApiBaseUrl();
 
 const api = axios.create({
   baseURL: API_BASE,
-  timeout: 30000,
+  timeout: 65000,
   headers: { 'Content-Type': 'application/json' }
 });
 

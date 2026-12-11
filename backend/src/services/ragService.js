@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { embedText, getModelInfo } = require('../rag/embeddingService');
-const { LocalVectorStore } = require('../rag/vectorStore');
+const { LocalVectorStore, VECTOR_STORE_DIR, INDEX_FILE, VECTORS_FILE } = require('../rag/vectorStore');
 const { REPORT_FILE } = require('../rag/textProcessor');
 const sarvamService = require('./sarvamService');
 const glossaryService = require('./glossaryService');
@@ -92,6 +92,17 @@ class RagService {
   }
 
   loadIndex(forceReload = false) {
+    if (String(process.env.RAG_ENABLED || '').toLowerCase() === 'false') {
+      this.initialized = false;
+      this.initError = 'RAG disabled via RAG_ENABLED=false';
+      this.retrievalCache.clear();
+      this.explorerCache.clear();
+      this.vectorStore.loaded = false;
+      this.vectorStore.meta = null;
+      this.vectorStore.chunks = [];
+      this.vectorStore.vectors = null;
+      return false;
+    }
     try {
       this.initialized = this.vectorStore.load(forceReload);
       this.initError = null;
@@ -101,6 +112,65 @@ class RagService {
       this.initError = err.message;
       console.warn('[RagService] Failed to load persisted vector store:', err.message);
       return false;
+    }
+  }
+
+  /**
+   * Optional private runtime hydration for stateless cloud hosts (e.g., Render free tier)
+   * where textbook archives and vector files are kept out of public Git.
+   */
+  async hydrateRemoteIndexIfNeeded() {
+    if (String(process.env.RAG_ENABLED || '').toLowerCase() === 'false') {
+      return { hydrated: false, reason: 'rag_disabled' };
+    }
+    if (this.vectorStore.hasPersistedIndex()) {
+      return { hydrated: false, reason: 'already_present' };
+    }
+    const indexUrl = (process.env.RAG_INDEX_URL || '').trim();
+    const vectorsUrl = (process.env.RAG_VECTORS_URL || '').trim();
+    if (!indexUrl || !vectorsUrl) {
+      return { hydrated: false, reason: 'remote_urls_not_configured' };
+    }
+
+    const headers = {};
+    const token = (process.env.RAG_FETCH_TOKEN || '').trim();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    try {
+      fs.mkdirSync(VECTOR_STORE_DIR, { recursive: true });
+      const [idxRes, vecRes] = await Promise.all([
+        fetch(indexUrl, { headers, signal: AbortSignal.timeout(45000) }),
+        fetch(vectorsUrl, { headers, signal: AbortSignal.timeout(45000) })
+      ]);
+
+      if (!idxRes.ok || !vecRes.ok) {
+        throw new Error(`Remote index fetch failed (${idxRes.status}/${vecRes.status})`);
+      }
+
+      const idxText = await idxRes.text();
+      const vecBuf = Buffer.from(await vecRes.arrayBuffer());
+      const parsed = JSON.parse(idxText);
+      const dims = parsed.dimensions || 384;
+      const chunksLen = Array.isArray(parsed.chunks) ? parsed.chunks.length : 0;
+      const expectedBytes = chunksLen * dims * Float32Array.BYTES_PER_ELEMENT;
+      if (chunksLen === 0 || vecBuf.byteLength !== expectedBytes) {
+        throw new Error(`Downloaded index mismatch: chunks=${chunksLen}, bytes=${vecBuf.byteLength}`);
+      }
+
+      fs.writeFileSync(INDEX_FILE, idxText, 'utf8');
+      fs.writeFileSync(VECTORS_FILE, vecBuf);
+      this.explorerCache.clear();
+      this.retrievalCache.clear();
+      const ok = this.loadIndex(true);
+      console.log(`[RagService] Hydrated remote vector index: ${chunksLen} chunks loaded=${ok}`);
+      return { hydrated: ok, chunks: chunksLen };
+    } catch (err) {
+      const safeErr = token ? String(err.message || '').split(token).join('[REDACTED]') : err.message;
+      this.initError = safeErr;
+      console.warn('[RagService] Remote index hydration skipped:', safeErr);
+      return { hydrated: false, reason: safeErr };
     }
   }
 
@@ -127,6 +197,28 @@ class RagService {
   }
 
   getStats() {
+    if (String(process.env.RAG_ENABLED || '').toLowerCase() === 'false') {
+      return {
+        ragAvailable: false,
+        persisted: false,
+        initError: this.initError || 'RAG disabled via RAG_ENABLED=false',
+        indexVersion: 'disabled',
+        embeddingModel: getModelInfo().modelId,
+        embeddingCachedOnDisk: false,
+        dimensions: 384,
+        indexedBooks: 0,
+        indexedDocuments: 0,
+        indexedChunks: 0,
+        indexedEmbeddings: 0,
+        supportedClasses: [],
+        availableSubjects: [],
+        scienceMappedClasses: [],
+        books: [],
+        lastIndexedAt: null,
+        ingestionReport: null
+      };
+    }
+
     const storeStats = this.vectorStore.getStats();
     const modelInfo = getModelInfo();
     const reportSummary = this.readIngestionReportSummary();

@@ -3,10 +3,14 @@
   "version": "1.0.0",
   "description": "AI-Powered Vernacular Pedagogy Backend",
   "main": "server.js",
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "ingest": "node src/rag/ingest.js"
+    "ingest": "node src/rag/ingest.js",
+    "warmup:model": "node -e \"require('./src/rag/embeddingService').embedText('warmup').then(() => process.exit(0))\""
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",

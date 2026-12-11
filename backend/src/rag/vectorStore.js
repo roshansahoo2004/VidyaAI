@@ -1,9 +1,15 @@
 const fs = require('fs');
 const path = require('path');
 
-const VECTOR_STORE_DIR = path.join(__dirname, '../data/vectorStore');
-const INDEX_FILE = path.join(VECTOR_STORE_DIR, 'index.json');
-const VECTORS_FILE = path.join(VECTOR_STORE_DIR, 'vectors.f32');
+const VECTOR_STORE_DIR = process.env.VECTOR_STORE_DIR
+  ? path.resolve(process.env.VECTOR_STORE_DIR)
+  : path.join(__dirname, '../data/vectorStore');
+const INDEX_FILE = process.env.RAG_INDEX_PATH
+  ? path.resolve(process.env.RAG_INDEX_PATH)
+  : path.join(VECTOR_STORE_DIR, 'index.json');
+const VECTORS_FILE = process.env.RAG_VECTORS_PATH
+  ? path.resolve(process.env.RAG_VECTORS_PATH)
+  : path.join(VECTOR_STORE_DIR, 'vectors.f32');
 
 class LocalVectorStore {
   constructor() {
